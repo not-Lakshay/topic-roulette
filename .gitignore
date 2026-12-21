@@ -2,3 +2,7 @@ node_modules
 .next
 .env*.local
 .vercel
+
+# local tooling, not part of the app
+.claude/
+copy-env.ps1
