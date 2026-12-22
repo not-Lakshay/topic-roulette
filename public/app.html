@@ -35,6 +35,7 @@
   .acct img{width:22px;height:22px;border-radius:50%}
   .acct .who{font-size:12px;color:var(--muted);max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .sync{width:7px;height:7px;border-radius:50%;background:#4fd1a0;display:inline-block;margin-left:4px;opacity:.9}
+  .sync.failed{background:#ff5c5c}
   .sync.busy{background:var(--accent);animation:blink 1s infinite}
   body.rec .acct{display:none}
   @media (max-width:640px){.acct .who{display:none}.top .left{gap:8px}}
@@ -296,52 +297,134 @@ const POOL={"speak":["Why everyone should learn to cook one signature dish","The
 
 /* ================= STATE ================= */
 const $=s=>document.querySelector(s);
-const SYNC_KEYS=/^(list|used|hist|day|got):[a-z]+$/;
+const SYNC_KEYS=/^(list|used|day|got):[a-z]+$/;
 const store={
   get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
-  set(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){} if(SYNC_KEYS.test(k)) sync.schedule();}
+  put(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}, // this browser only
+  set(k,v){this.put(k,v); if(SYNC_KEYS.test(k)) sync.touch(k);}       // this browser + account
 };
 /* ================= ACCOUNT + SYNC =================
    Signed out: everything stays in this browser.
-   Signed in: the server copy is the source of truth. On sign-in, server state replaces local;
-   if the server has nothing yet, local state is uploaded once. Every change is pushed (debounced). */
+   Signed in: only what changed is sent, and the server merges it with what other devices sent.
+   Unsent changes are remembered in localStorage until the server confirms them, so a failed save or a closed tab loses nothing:
+     sync:dirty   = {key: stamp}  changed list/used/day/got keys
+     sync:pending = {id: event}   new or changed spins
+     sync:owner   = email of the account this browser's data belongs to */
+const HIST_MAX=1000,uid=()=>Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10);
 const sync={
-  user:null,_t:null,_busy:false,
-  snapshot(){const o={};for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(SYNC_KEYS.test(k))o[k]=store.get(k,null);}return o;},
-  apply(state){Object.keys(localStorage).filter(k=>SYNC_KEYS.test(k)).forEach(k=>localStorage.removeItem(k));for(const [k,v] of Object.entries(state))try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}},
-  schedule(){if(!this.user)return;clearTimeout(this._t);this._t=setTimeout(()=>this.push(),800);},
-  async push(){if(!this.user)return;this._busy=true;renderAcct();try{await fetch("/api/state",{method:"PUT",headers:{"content-type":"application/json"},body:JSON.stringify(this.snapshot())});}catch(e){}this._busy=false;renderAcct();},
-  async init(){
+  user:null,failed:false,_t:null,_busy:false,_again:false,_wait:5000,
+  dirty(){return store.get("sync:dirty",{});},
+  pending(){return store.get("sync:pending",{});},
+  touch(k){const d=this.dirty();d[k]=uid();store.put("sync:dirty",d);this.schedule();},
+  touchEvent(e){const p=this.pending();p[e.id]=e;store.put("sync:pending",p);this.schedule();},
+  keys(){return Object.keys(localStorage).filter(k=>SYNC_KEYS.test(k));},
+  schedule(ms=800){if(!this.user)return;clearTimeout(this._t);this._t=setTimeout(()=>this.run(),ms);},
+  async call(body){
+    const opt=body?{method:"PUT",headers:{"content-type":"application/json"},body,keepalive:body.length<20000}:{cache:"no-store"};
+    const r=await fetch("/api/state",opt);
+    if(r.status===401){this.user=null;throw new Error("signed out");}
+    if(!r.ok)throw new Error("sync "+r.status);
+    return r.json();
+  },
+  /* First contact between this browser's data and an account. */
+  async link(){
+    const email=this.user.email,owner=store.get("sync:owner",null);
+    if(owner===email)return;
+    const data=await this.call();
+    if(owner){ // data left behind by a different account: never mix the two
+      this.keys().concat("sync:dirty","sync:pending",...ORDER.map(m=>"hist:"+m)).forEach(k=>localStorage.removeItem(k));
+    }else{
+      const d=data.exists?this.dirty():Object.fromEntries(this.keys().map(k=>[k,uid()]));
+      if(data.exists)Object.keys(d).forEach(k=>{if(!k.startsWith("day:"))delete d[k];}); // the account's lists win
+      store.put("sync:dirty",d);
+    }
+    store.put("sync:owner",email);
+    this.apply(data);
+  },
+  async run(){
+    if(!this.user)return;
+    if(this._busy){this._again=true;return;}
+    this._busy=true;clearTimeout(this._t);renderAcct();
     try{
-      const me=await (await fetch("/api/me",{cache:"no-store"})).json();
-      this.user=me.user||null; renderAcct();
-      if(!this.user)return;
-      const r=await fetch("/api/state",{cache:"no-store"}); if(!r.ok)return;
-      const {state}=await r.json();
-      if(state&&Object.keys(state).length){this.apply(state);loadMode(mode);}
-      else{await this.push();}
-    }catch(e){}
+      await this.link();
+      let more;
+      do{
+        const dirty=this.dirty(),events=Object.values(this.pending()).slice(0,200),keys=Object.keys(dirty);
+        const state={};keys.forEach(k=>state[k]=store.get(k,null));
+        const data=await this.call(keys.length||events.length?JSON.stringify({state,events}):null);
+        // confirmed: forget what was sent, unless it changed again meanwhile
+        const d=this.dirty(),p=this.pending();
+        keys.forEach(k=>{if(d[k]===dirty[k])delete d[k];}); events.forEach(e=>{if(p[e.id]&&p[e.id].u===e.u)delete p[e.id];});
+        store.put("sync:dirty",d);store.put("sync:pending",p);
+        this.apply(data); more=Object.keys(p).length>0;
+      }while(more);
+      this.failed=false;this._wait=5000;
+    }catch(e){
+      this.failed=true; this.schedule(this._wait);this._wait=Math.min(this._wait*2,300000);
+    }
+    this._busy=false;renderAcct();
+    if(this._again){this._again=false;if(!this.failed)this.schedule();}
+  },
+  /* Take the server's copy, except for anything changed here that it hasn't seen yet. */
+  apply({state,events}){
+    const dirty=this.dirty(),byId=new Map(events.map(e=>[e.id,e]));
+    this.keys().forEach(k=>{if(!(k in state)&&!dirty[k])localStorage.removeItem(k);});
+    for(const [k,v] of Object.entries(state))if(!dirty[k])store.put(k,v);
+    for(const e of Object.values(this.pending())){const s=byId.get(e.id);if(!s||e.u>s.u)byId.set(e.id,e);}
+    const all=[...byId.values()].sort((a,b)=>b.at-a.at);
+    ORDER.forEach(m=>store.put("hist:"+m,all.filter(e=>e.mode===m).slice(0,HIST_MAX)));
+    refreshMode();
+  },
+  /* Old history entries had no id. Build the same ids the server does, so nothing is counted twice. */
+  upgrade(){
+    const p=this.pending();
+    ORDER.forEach(m=>{const h=store.get("hist:"+m,[]);if(!h.some(e=>!e.id))return;
+      store.put("hist:"+m,h.map((e,i)=>e.id?e:(p["old:"+m+":"+e.t.slice(0,500)]={id:"old:"+m+":"+e.t.slice(0,500),mode:m,item:e.t,status:e.s||null,date:e.d||"",at:(Date.parse(e.d)||0)+h.length-i,u:0})));});
+    store.put("sync:pending",p);
+  },
+  async init(){
+    try{const r=await fetch("/api/me",{cache:"no-store"});if(!r.ok)throw new Error("me "+r.status);this.user=(await r.json()).user||null;}
+    catch(e){setTimeout(()=>this.init(),this._wait);this._wait=Math.min(this._wait*2,300000);return;}
+    renderAcct(); await this.run();
   }
 };
+addEventListener("online",()=>sync.run());
+document.addEventListener("visibilitychange",()=>{ // coming back: pick up other devices' changes; leaving: send ours
+  if(!document.hidden||Object.keys(sync.dirty()).length||Object.keys(sync.pending()).length)sync.run();
+});
 function renderAcct(){
   const a=document.getElementById("acct"); if(!a)return;
   if(!sync.user){a.innerHTML='<a class="ghost sm" href="/signin">Sign in</a>';return;}
   const u=sync.user;
-  a.innerHTML=`<a class="ghost sm" href="/history" title="Your history">${u.image?`<img src="${u.image}" alt="">`:""}<span class="who">${u.name||u.email}</span>History<span class="sync${sync._busy?" busy":""}"></span></a><form method="post" action="/signout" style="display:contents"><button class="ghost sm" type="submit" title="Sign out">↪</button></form>`;
+  a.innerHTML=`<a class="ghost sm" href="/history" title="Your history">${u.image?`<img src="${esc(u.image)}" alt="">`:""}<span class="who">${esc(u.name||u.email)}</span>History<span class="sync${sync._busy?" busy":sync.failed?" failed":""}" title="${sync.failed?"Not saved to your account yet. Retrying.":"Synced"}"></span></a><form method="post" action="/signout" style="display:contents"><button class="ghost sm" type="submit" title="Sign out">↪</button></form>`;
 }
-let mode="speak",topics=[],used=new Set(),history=[],spinning=false,sound=true,lastTopic=null,diff="All";
+let mode="speak",topics=[],used=new Set(),history=[],spinning=false,sound=true,lastTopic=null,lastId=null,diff="All",storeStale=false;
 
-function loadMode(m){
-  mode=m; const M=MODES[m];
-  topics=store.get("list:"+m,M.list); used=new Set(store.get("used:"+m,[])); history=store.get("hist:"+m,[]);
+/* Load the current mode's data from the store. Returns how many new POOL topics were unlocked. */
+function readMode(){
+  const m=mode;
+  topics=store.get("list:"+m,MODES[m].list); used=new Set(store.get("used:"+m,[])); history=store.get("hist:"+m,[]);
   // got:<mode> = how many POOL items were already added, so topics you delete stay deleted
   const open=Math.min(POOL[m].length,(Math.floor((Date.now()-POOL_START)/6048e5)+1)*POOL_WEEKLY),got=store.get("got:"+m,0);
-  if(open>got){const add=POOL[m].slice(got,open).filter(t=>!topics.includes(t));topics=[...topics,...add];store.set("list:"+m,topics);store.set("got:"+m,open);
-    if(add.length)setTimeout(()=>toast(`${add.length} new ${M.label} topics added`),300);}
+  if(open<=got)return 0;
+  const add=POOL[m].slice(got,open).filter(t=>!topics.includes(t)); topics=[...topics,...add];
+  store.put("list:"+m,topics);store.put("got:"+m,open); // not synced: every device works this out the same way
+  return add.length;
+}
+/* The store changed underneath us (sync). Update the page without losing the topic on screen. */
+function refreshMode(){
+  if(spinning){storeStale=true;return;}
+  storeStale=false; const before=topics.join("\n"); readMode(); renderDay(); renderHistory();
+  if(topics.join("\n")===before)return;
+  renderFilters(); if(lastTopic)reelStale=true; else buildReel(0);
+}
+function loadMode(m){
+  mode=m; const M=MODES[m],added=readMode();
+  if(added)setTimeout(()=>toast(`${added} new ${M.label} topics added`),300);
   diff="All";
   showMode(M); $("#subtitle").textContent=M.sub; document.title=M.title+" Roulette";
   document.querySelectorAll("#modes button").forEach(b=>b.classList.toggle("on",b.dataset.m===m)); setPicker(false);
-  $("#after").classList.remove("show"); lastTopic=null; $("#spinBtn").textContent="Spin"; $("#slot").classList.remove("locked");
+  $("#after").classList.remove("show"); lastTopic=lastId=null; $("#spinBtn").textContent="Spin"; $("#slot").classList.remove("locked");
   $("#timerBtn").style.display = M.timers.length?"":"none";
   renderFilters(); renderDay(); renderHistory(); buildReel(0);
 }
@@ -375,20 +458,21 @@ const filtered=()=>diff==="All"?topics:topics.filter(t=>t.endsWith(" · "+diff))
 function splitItem(t){ const g=tags().find(g=>t.endsWith(" · "+g)); return g?{text:t.slice(0,-(g.length+3)),tag:g}:{text:t,tag:null}; }
 
 /* ================= DAY + STREAK ================= */
-const today=()=>new Date().toISOString().slice(0,10);
-const yesterday=()=>{const d=new Date();d.setDate(d.getDate()-1);return d.toISOString().slice(0,10);};
+const isoDate=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; // local date, not UTC
+const today=()=>isoDate(new Date());
+const yesterday=()=>{const d=new Date();d.setDate(d.getDate()-1);return isoDate(d);};
 const getDay=()=>store.get("day:"+mode,{n:1,last:null,streak:0});
-function renderDay(){ const d=getDay(); $("#dayNum").textContent=String(d.n).padStart(2,"0"); $("#streakNum").textContent=d.streak||0; }
-function bumpDayIfNew(){
-  const d=getDay();
-  if(d.last!==today()){
-    if(d.last) d.n++;
-    d.streak = d.last===yesterday() ? (d.streak||0)+1 : 1;
-    d.last=today();
-  }
+/* n = day number of the last day with a Done, so until today's Done, today is n+1 */
+const dayNumber=()=>{const d=getDay();return d.last&&d.last!==today()?d.n+1:d.n;};
+function renderDay(){ const d=getDay(); $("#dayNum").textContent=String(dayNumber()).padStart(2,"0"); $("#streakNum").textContent=d.last===today()||d.last===yesterday()?d.streak||0:0; }
+function bumpDayIfNew(){ // called on Done, not on spin
+  const d=getDay(); if(d.last===today())return;
+  if(d.last) d.n++;
+  d.streak = d.last===yesterday() ? (d.streak||0)+1 : 1;
+  d.last=today();
   store.set("day:"+mode,d); renderDay();
 }
-$("#day").onclick=()=>{const d=getDay();const v=prompt("Set day number for "+MODES[mode].label+":",d.n);if(v!==null&&!isNaN(parseInt(v))){d.n=Math.max(1,parseInt(v));store.set("day:"+mode,d);renderDay();}};
+$("#day").onclick=()=>{const v=parseInt(prompt("Set day number for "+MODES[mode].label+":",dayNumber()));if(isNaN(v))return;const d=getDay();d.n=Math.max(1,v)-(d.last&&d.last!==today()?1:0);d.set=Date.now();store.set("day:"+mode,d);renderDay();};
 
 /* ================= AUDIO ================= */
 let actx;const ac=()=>actx||(actx=new (window.AudioContext||window.webkitAudioContext)());
@@ -400,13 +484,15 @@ const beep=low=>tone(low?440:880,low?.6:.12,.15);
 /* ================= REEL ================= */
 const reel=$("#reel"),slot=$("#slot"),spinBtn=$("#spinBtn"),CENTER=2;
 const rowH=()=>reel.firstElementChild?reel.firstElementChild.getBoundingClientRect().height:100;
-let order=[],pos=0;
+let order=[],pos=0,reelN=0,reelStale=false;
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]];}return a;};
-const esc=s=>s.replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const esc=s=>s.replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const rowHTML=t=>{const {text,tag}=splitItem(t);return `<div class="row">${esc(text)}${tag?`<em>${tag}</em>`:""}</div>`;};
 function buildReel(initial,pin){
   const pool=filtered().length?filtered():(topics.length?topics:["Add some items!"]);
-  order=[];for(let l=0;l<8;l++)order.push(...shuffle([...pool]));
+  reelN=pool.length;reelStale=false;
+  // at least 60 rows, so even a 1-topic list has room to spin
+  order=[];for(let l=Math.max(8,Math.ceil(60/reelN));l>0;l--)order.push(...shuffle([...pool]));
   if(pin)order[initial+CENTER]=pin;
   reel.innerHTML=order.map(rowHTML).join("");
   pos=initial||0;render(pos);
@@ -436,7 +522,7 @@ function spin(){
 function doSpin(){
   spinning=true;spinBtn.disabled=true;slot.classList.remove("locked");$("#after").classList.remove("show");
   if(sound)ac().resume&&ac().resume();
-  if(pos>order.length-topics.length*4-20)buildReel(0);
+  if(reelStale||pos>order.length-reelN*4-20)buildReel(0);
   const start=pos,target=pickTarget(),dist=target-start,dur=4200+Math.random()*800;
   let t0=null,last=Math.round(start);
   function frame(ts){if(t0===null)t0=ts;const k=Math.min(1,(ts-t0)/dur);const p=start+dist*easeOut(k);render(p);const r=Math.round(p);if(r!==last){last=r;tick(1+k*.4);}if(k<1)requestAnimationFrame(frame);else land(target);}
@@ -444,22 +530,27 @@ function doSpin(){
 }
 function land(target){
   pos=target;render(pos);lastTopic=order[target+CENTER];
+  if(storeStale){storeStale=false;readMode();reelStale=true;} // sync arrived mid-spin
   used.add(lastTopic);store.set("used:"+mode,[...used]);
   pushHistory(lastTopic,null);
-  bumpDayIfNew();
+  renderDay();
   slot.classList.add("locked");ding();confetti();
   spinning=false;spinBtn.disabled=false;spinBtn.textContent="Spin again";$("#after").classList.add("show");
   setURL();
 }
-function pushHistory(t,s){
-  history=[{t,s,d:today(),m:mode},...history.filter(h=>h.t!==t)].slice(0,50); store.set("hist:"+mode,history); renderHistory();
+function saveEvent(e){
+  history=[e,...history.filter(h=>h.id!==e.id)].sort((a,b)=>b.at-a.at).slice(0,HIST_MAX);
+  store.put("hist:"+mode,history);sync.touchEvent(e);renderHistory();
 }
+function pushHistory(t,s){const now=Date.now();lastId=uid();saveEvent({id:lastId,mode,item:t,status:s,date:today(),at:now,u:now});}
 function mark(s){
-  if(!lastTopic)return;
-  const h=history.find(h=>h.t===lastTopic);if(h){h.s=s;store.set("hist:"+mode,history);renderHistory();}
+  if(!lastTopic||spinning)return;
+  const h=history.find(h=>h.id===lastId);
+  if(h)saveEvent({...h,status:s,u:Math.max(Date.now(),h.u+1)}); else pushHistory(lastTopic,s); // no entry yet: opened from a link
+  if(s==="ok")bumpDayIfNew();
   toast(s==="ok"?"Marked done ✓":"Skipped ✗");
 }
-function renderHistory(){ $("#history").innerHTML=history.slice(0,5).map(h=>`<span class="${h.s||""}" title="${esc(h.t)}">${esc(splitItem(h.t).text)}</span>`).join(""); }
+function renderHistory(){ $("#history").innerHTML=history.slice(0,5).map(h=>`<span class="${h.status||""}" title="${esc(h.item)}">${esc(splitItem(h.item).text)}</span>`).join(""); }
 $("#doneBtn").onclick=()=>mark("ok");$("#skipBtn").onclick=()=>mark("no");
 
 /* ================= COUNTDOWN (rec mode) ================= */
@@ -473,7 +564,7 @@ $("#recBtn").onclick=toggleRec;
 $("#recBadge").onclick=toggleRec;
 
 /* ================= SHARE / EXPORT ================= */
-const captionText=()=>`Day ${getDay().n} — ${MODES[mode].caption}: ${splitItem(lastTopic).text}`;
+const captionText=()=>`Day ${dayNumber()} — ${MODES[mode].caption}: ${splitItem(lastTopic).text}`;
 function setURL(){try{const u=new URL(location.href);u.searchParams.set("m",mode);u.searchParams.set("t",lastTopic);window.history.replaceState(null,"",u);}catch(e){}}
 function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("show");clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove("show"),1600);}
 async function copy(text,msg){try{await navigator.clipboard.writeText(text);toast(msg);}catch(e){prompt("Copy:",text);}}
@@ -487,7 +578,7 @@ $("#exportBtn").onclick=()=>{
 /* ================= TIMER ================= */
 const timer=$("#timer"),prog=$("#prog"),num=$("#num"),ring=$("#ring"),startBtn=$("#startBtn"),durs=$("#durs");
 const CIRC=2*Math.PI*52;prog.style.strokeDasharray=CIRC;
-let tInt=null,total=60,remaining=60;
+let tInt=null,total=60,remaining=60,endAt=0;
 const fmt=s=>s>=60?`${Math.floor(s/60)}:${String(s%60).padStart(2,"0")}`:String(s);
 function openTimer(){
   if(!lastTopic||!MODES[mode].timers.length)return;
@@ -501,10 +592,17 @@ function resetTimer(){clearInterval(tInt);tInt=null;remaining=total;num.textCont
 function startTimer(){
   if(tInt){resetTimer();return;}
   startBtn.textContent="Reset";durs.style.display="none";beep();
-  tInt=setInterval(()=>{remaining--;num.textContent=fmt(remaining);prog.style.strokeDashoffset=CIRC*(1-remaining/total);
-    if(remaining<=10){ring.classList.add("urgent");beep();}
-    if(remaining<=0){clearInterval(tInt);tInt=null;timer.classList.add("finished");beep(true);confetti();startBtn.textContent="Again";}},1000);
+  endAt=Date.now()+total*1000; tInt=setInterval(tickTimer,250);
 }
+/* Works from the end time, so a slowed-down background tab still shows the right time. */
+function tickTimer(){
+  if(!tInt)return;
+  const left=Math.max(0,Math.ceil((endAt-Date.now())/1000)); if(left===remaining)return;
+  remaining=left;num.textContent=fmt(remaining);prog.style.strokeDashoffset=CIRC*(1-remaining/total);
+  if(remaining<=0){clearInterval(tInt);tInt=null;timer.classList.add("finished");beep(true);confetti();startBtn.textContent="Again";}
+  else if(remaining<=10){ring.classList.add("urgent");beep();}
+}
+document.addEventListener("visibilitychange",tickTimer);
 function closeTimer(){resetTimer();timer.classList.remove("show");}
 startBtn.onclick=startTimer;$("#closeTimer").onclick=closeTimer;$("#timerBtn").onclick=openTimer;
 
@@ -516,9 +614,9 @@ function drawC(){cx.clearRect(0,0,cv.width,cv.height);parts.forEach(p=>{p.x+=p.v
 
 /* ================= EDITOR ================= */
 const modal=$("#modal"),ta=$("#topicsText");
-function openEditor(){$("#editTitle").textContent="Edit "+MODES[mode].label+" list";$("#editHelp").textContent=tags().length?"One per line. End a line with "+tags().map(g=>"“ · "+g+"”").join(", ")+" to tag it.":"One per line. Saved in this browser, separately for each mode.";ta.value=topics.join("\n");modal.classList.add("show");ta.focus();}
+function openEditor(){$("#editTitle").textContent="Edit "+MODES[mode].label+" list";$("#editHelp").textContent=tags().length?"One per line. End a line with "+tags().map(g=>"“ · "+g+"”").join(", ")+" to tag it.":"One per line. Saved "+(sync.user?"to your account":"in this browser")+", separately for each mode.";ta.value=topics.join("\n");modal.classList.add("show");ta.focus();}
 function closeEditor(){modal.classList.remove("show");}
-$("#saveEdit").onclick=()=>{topics=ta.value.split("\n").map(s=>s.trim()).filter(Boolean);store.set("list:"+mode,topics);used.clear();store.set("used:"+mode,[]);diff="All";renderFilters();buildReel(0);closeEditor();};
+$("#saveEdit").onclick=()=>{topics=ta.value.split("\n").map(s=>s.trim()).filter(Boolean);store.set("list:"+mode,topics);store.set("got:"+mode,store.get("got:"+mode,0));used.clear();store.set("used:"+mode,[]);diff="All";renderFilters();buildReel(0);closeEditor();};
 $("#cancelEdit").onclick=closeEditor;$("#resetTopics").onclick=()=>{ta.value=[...MODES[mode].list,...POOL[mode].slice(0,store.get("got:"+mode,0))].join("\n");};$("#editBtn").onclick=openEditor;
 
 /* ================= WIRING ================= */
@@ -534,6 +632,7 @@ modeBtn.onclick=()=>setPicker(!picker.classList.contains("open"));
 $("#diceBtn").onclick=spinMode;
 document.addEventListener("click",e=>{if(!picker.contains(e.target))setPicker(false);});
 addEventListener("keydown",e=>{
+  if(e.ctrlKey||e.metaKey||e.altKey)return; // leave browser shortcuts alone
   if(picker.classList.contains("open")&&e.key==="Escape"){setPicker(false);modeBtn.focus();return;}
   if(modal.classList.contains("show")){if(e.key==="Escape")closeEditor();return;}
   if(timer.classList.contains("show")){if(e.key==="Enter"){e.preventDefault();startTimer();}if(e.key==="Escape")closeTimer();return;}
@@ -552,8 +651,9 @@ slot.addEventListener("dblclick",openTimer);
 /* ================= BOOT ================= */
 (function boot(){
   const u=new URL(location.href),m=u.searchParams.get("m"),t=u.searchParams.get("t");
-  loadMode(MODES[m]?m:"speak");
-  if(t){lastTopic=t;buildReel(topics.length*2,t);pos=topics.length*2;render(pos);slot.classList.add("locked");spinBtn.textContent="Spin again";$("#after").classList.add("show");}
+  sync.upgrade();
+  loadMode(Object.hasOwn(MODES,m)?m:"speak");
+  if(t){lastTopic=t.slice(0,500);const h=history.find(h=>h.item===lastTopic&&h.date===today());lastId=h?h.id:null;buildReel(topics.length*2,lastTopic);pos=topics.length*2;render(pos);slot.classList.add("locked");spinBtn.textContent="Spin again";$("#after").classList.add("show");}
   sync.init();
 })();
 </script>

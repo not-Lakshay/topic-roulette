@@ -1,6 +1,8 @@
 import { neon } from "@neondatabase/serverless";
+import { cleanState, legacyEvents, mergeState, type SpinEvent, type State } from "./merge";
 
-export type RouletteState = Record<string, unknown>;
+const MAX_STATE = 200_000;
+export class TooLargeError extends Error {}
 
 function sql() {
   const url = process.env.DATABASE_URL;
@@ -20,35 +22,75 @@ function ensureSchema() {
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )`;
+      await q`ALTER TABLE roulette_users
+        ADD COLUMN IF NOT EXISTS version INT NOT NULL DEFAULT 0,
+        ADD COLUMN IF NOT EXISTS events_migrated BOOLEAN NOT NULL DEFAULT false`;
+      await q`CREATE TABLE IF NOT EXISTS roulette_events (
+        email TEXT NOT NULL,
+        id TEXT NOT NULL,
+        mode TEXT NOT NULL,
+        item TEXT NOT NULL,
+        status TEXT,
+        date TEXT NOT NULL,
+        at_ms BIGINT NOT NULL,
+        updated_ms BIGINT NOT NULL,
+        PRIMARY KEY (email, id)
+      )`;
     })();
+    // Don't keep a failed attempt: the next request should try again.
+    ready.catch(() => { ready = null; });
   }
   return ready;
 }
 
-export async function getState(email: string): Promise<RouletteState | null> {
-  await ensureSchema();
-  const rows = await sql()`SELECT state FROM roulette_users WHERE email = ${email}`;
-  return rows.length ? (rows[0].state as RouletteState) : null;
+async function upsertEvents(email: string, events: SpinEvent[]) {
+  if (!events.length) return;
+  await sql()`INSERT INTO roulette_events (email, id, mode, item, status, date, at_ms, updated_ms)
+    SELECT ${email}, x.id, x.mode, x.item, x.status, x.date, x.at, x.u
+    FROM jsonb_to_recordset(${JSON.stringify(events)}::jsonb)
+      AS x(id TEXT, mode TEXT, item TEXT, status TEXT, date TEXT, at BIGINT, u BIGINT)
+    ON CONFLICT (email, id) DO UPDATE SET status = EXCLUDED.status, updated_ms = EXCLUDED.updated_ms
+    WHERE EXCLUDED.updated_ms > roulette_events.updated_ms`;
 }
 
-export async function saveState(email: string, name: string | null, state: RouletteState) {
+/** Read the user's row, copying old-style history into roulette_events the first time.
+    The old hist:* data stays in `state` as a backup. */
+async function readUser(email: string): Promise<{ state: State; version: number } | null> {
   await ensureSchema();
-  await sql()`INSERT INTO roulette_users (email, name, state)
-    VALUES (${email}, ${name}, ${JSON.stringify(state)}::jsonb)
-    ON CONFLICT (email) DO UPDATE SET state = EXCLUDED.state, name = COALESCE(EXCLUDED.name, roulette_users.name), updated_at = now()`;
-}
-
-/** Flatten the stored state into a date-sorted list of events for the history page. */
-export type HistoryEvent = { date: string; mode: string; item: string; status: "ok" | "no" | null };
-export function eventsFromState(state: RouletteState | null): HistoryEvent[] {
-  if (!state) return [];
-  const out: HistoryEvent[] = [];
-  for (const [key, val] of Object.entries(state)) {
-    if (!key.startsWith("hist:") || !Array.isArray(val)) continue;
-    const mode = key.slice(5);
-    for (const h of val as Array<{ t: string; s: "ok" | "no" | null; d?: string }>) {
-      if (h && typeof h.t === "string") out.push({ date: h.d ?? "", mode, item: h.t, status: h.s ?? null });
-    }
+  const rows = await sql()`SELECT state, version, events_migrated FROM roulette_users WHERE email = ${email}`;
+  if (!rows.length) return null;
+  const state = rows[0].state as State;
+  if (!rows[0].events_migrated) {
+    await upsertEvents(email, legacyEvents(state));
+    await sql()`UPDATE roulette_users SET events_migrated = true WHERE email = ${email}`;
   }
-  return out.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0));
+  return { state, version: rows[0].version as number };
+}
+
+export async function loadUser(email: string) {
+  const user = await readUser(email);
+  const rows = await sql()`SELECT id, mode, item, status, date, at_ms, updated_ms FROM roulette_events
+    WHERE email = ${email} ORDER BY at_ms DESC LIMIT 5000`;
+  const events = rows.map((r) => ({
+    id: r.id, mode: r.mode, item: r.item, status: r.status, date: r.date, at: Number(r.at_ms), u: Number(r.updated_ms),
+  })) as SpinEvent[];
+  return { exists: !!user, state: cleanState(user?.state), events };
+}
+
+/** Merge only what changed. `version` makes a save that raced with another device retry instead of overwriting it. */
+export async function saveUser(email: string, name: string | null, patch: State, events: SpinEvent[]) {
+  for (let attempt = 0; ; attempt++) {
+    const user = await readUser(email);
+    const next = mergeState(user?.state ?? {}, patch);
+    if (JSON.stringify(cleanState(next)).length > MAX_STATE) throw new TooLargeError();
+    const json = JSON.stringify(next);
+    const saved = user
+      ? await sql()`UPDATE roulette_users SET state = ${json}::jsonb, name = COALESCE(${name}::text, name), version = version + 1, updated_at = now()
+          WHERE email = ${email} AND version = ${user.version} RETURNING version`
+      : await sql()`INSERT INTO roulette_users (email, name, state, events_migrated) VALUES (${email}, ${name}, ${json}::jsonb, true)
+          ON CONFLICT (email) DO NOTHING RETURNING version`;
+    if (saved.length) break;
+    if (attempt >= 4) throw new Error("save kept colliding with another device");
+  }
+  await upsertEvents(email, events);
 }

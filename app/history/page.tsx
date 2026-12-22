@@ -1,5 +1,6 @@
 import { auth, signIn, signOut } from "@/auth";
-import { eventsFromState, getState } from "@/lib/db";
+import { loadUser } from "@/lib/db";
+import type { Day } from "@/lib/merge";
 
 export const dynamic = "force-dynamic";
 
@@ -35,12 +36,13 @@ export default async function HistoryPage() {
     );
   }
 
-  const state = await getState(email);
-  const events = eventsFromState(state);
+  const { state, events } = await loadUser(email);
+  // A streak is over once a full day has passed without a Done. UTC can lag local time, so allow for that.
+  const cutoff = new Date(Date.now() - 864e5).toISOString().slice(0, 10);
   const byDate = new Map<string, typeof events>();
   for (const e of events) byDate.set(e.date, [...(byDate.get(e.date) ?? []), e]);
-  const days: Record<string, { n: number; streak: number }> = {};
-  for (const [k, v] of Object.entries(state ?? {})) if (k.startsWith("day:") && v && typeof v === "object") days[k.slice(4)] = v as { n: number; streak: number };
+  const days: Record<string, Day> = {};
+  for (const [k, v] of Object.entries(state)) if (k.startsWith("day:") && v && typeof v === "object") days[k.slice(4)] = v as Day;
   const done = events.filter((e) => e.status === "ok").length;
   const skipped = events.filter((e) => e.status === "no").length;
 
@@ -66,7 +68,7 @@ export default async function HistoryPage() {
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 26 }}>
         {Object.entries(days).map(([m, d]) => (
           <span key={m} style={{ ...pill, borderColor: MODE[m]?.color ?? "#555" }}>
-            {MODE[m]?.icon} {MODE[m]?.label ?? m} · day {d.n} · streak {d.streak ?? 0}
+            {MODE[m]?.icon} {MODE[m]?.label ?? m} · day {d.n} · streak {d.last && d.last >= cutoff ? d.streak : 0}
           </span>
         ))}
       </div>
