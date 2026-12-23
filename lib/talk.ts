@@ -114,8 +114,6 @@ export class Session {
     if (this.recorder?.state === "recording") this.recorder.stop();
     this.stream?.getTracks().forEach((t) => t.stop()); void this.ctx?.close().catch(() => {}); this.stream = null; this.ctx = null;
   }
-  /** Did the microphone pick up a voice at all? */
-  get heardVoice() { return this.voiced.filter(Boolean).length >= 5; }
 }
 
 /** The loudness of the whole talk in 48 characters: the pattern of the row. */

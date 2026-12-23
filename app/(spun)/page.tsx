@@ -81,7 +81,7 @@ export default function Today() {
     <div className="today">
       <div className="stage">
         {label.node}
-        {canSpin && <button className="spin-hit" onClick={() => void spin()} onPointerDown={() => label.press(true)} onPointerUp={() => label.press(false)} onPointerLeave={(e) => e.buttons && label.press(false)}><span className="unseen">Spin for today&apos;s topic</span></button>}
+        {canSpin && <button className="spin-hit" onClick={() => void spin()} onPointerDown={() => { unlock(); label.press(true); }} onPointerUp={() => label.press(false)} onPointerLeave={(e) => e.buttons && label.press(false)}><span className="unseen">Spin for today&apos;s topic</span></button>}
       </div>
       {flying && <i className="shuttle" aria-hidden />}
       <p ref={news} className="unseen" aria-live="polite" />
@@ -131,7 +131,7 @@ function Offer({ data, why, mode, begin, swap, talked, building, more, instead }
         {!noTiny && !talked && <button className="alt" onClick={() => begin("?k=tiny")}>30-second version</button>}
         {talked ? null
           : instead ? <button className="alt" onClick={instead}>Spin my own instead</button>
-          : swap ? <button className="alt" onClick={swap}>Swap it once</button>
+          : swap ? <button className="alt" onPointerDown={unlock} onClick={swap}>Swap it once</button>
           : <button className="alt" onClick={() => begin("?k=20")}>Swap: talk 20 seconds first</button>}
       </p>
       <p className="aside">{noTiny ? `${data.tinyDays} small days in a row. Today's needs to be a full one, even a bad one.` : M.what + "."}{TALKS.includes(mode) && !talked && <button className="alt small" onClick={() => begin("?k=video")}>Film it with the topic on screen</button>}</p>

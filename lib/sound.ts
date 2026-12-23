@@ -14,8 +14,8 @@ function ac(): AudioContext | null {
   if (ctx.state === "suspended") void ctx.resume();
   return ctx;
 }
-/** Call from a click so later sounds are allowed. */
-export const unlock = () => void ac();
+/** Call from a press so later sounds are allowed, and so waking the sound engine never stutters an animation. */
+export const unlock = () => { const c = ac(); if (c) for (const n of Object.values(NOTE)) string(c, SA * n * 2); };
 
 function noise(c: AudioContext, t: number, dur: number, vol: number, freq: number, q: number, to = freq) {
   const s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = hiss; s.loop = true;

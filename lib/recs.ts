@@ -16,7 +16,6 @@ export const recs = {
   async put(r: Rec) { await run("readwrite", (s) => s.put(r)); void navigator.storage?.persist?.(); }, // ask the browser not to clear them
   get: (id: string) => run<Rec | undefined>("readonly", (s) => s.get(id)),
   all: async () => (await run<Rec[]>("readonly", (s) => s.getAll())).sort((a, b) => a.at - b.at),
-  remove: (id: string) => run("readwrite", (s) => s.delete(id)),
   clear: () => run("readwrite", (s) => s.clear()),
 };
 export const fileName = (r: Pick<Rec, "date" | "item" | "blob">) =>

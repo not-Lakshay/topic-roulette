@@ -12,16 +12,17 @@ import { niceDate } from "./dates";
 const words = (e: Ev) => topicOf(e.mode, e.item).text as string;
 
 export default function Cloth() {
-  const data = useData(), [open, setOpen] = useState<Ev | null>(null), [list, setList] = useState(false), head = useRef<HTMLDivElement>(null);
+  const data = useData(), [open, setOpen] = useState<Ev | null>(null), [list, setList] = useState(false), [flat, setFlat] = useState(false), head = useRef<HTMLDivElement>(null);
   const bands = data?.cloth.bands ?? [], C = loom.cell, height = (data?.cloth.threads ?? 0) * C;
 
   // the canvas stays put; scrolling moves the cloth through it
   useEffect(() => {
-    if (!data || list) { loom.set({ fell: 1.06 }); return; }
+    if (!data || list) { loom.set({ fell: 1.06 }); loom.jump(); return; }
     const move = () => { const top = head.current ? head.current.offsetHeight : 300, y = top - scrollY; loom.set({ fell: Math.max(0, y) / innerHeight }); loom.jump(); loom.roll(Math.max(0, -y)); };
     move(); addEventListener("scroll", move, { passive: true }); addEventListener("resize", move);
     return () => { removeEventListener("scroll", move); removeEventListener("resize", move); };
   }, [data, list]);
+  useEffect(() => { if (document.documentElement.classList.contains("no-loom")) { setFlat(true); setList(true); } }, []); // no graphics here: the list says it all
   if (!data) return null;
   const n = data.rows.length, first = data.rows.find((r) => r.date)?.date;
 
@@ -33,8 +34,8 @@ export default function Cloth() {
           : <>{first && `Since ${niceDate(first)}. `}{data.days.days} {data.days.days === 1 ? "day" : "days"} of practice{data.days.mended.length > 0 && `, ${data.days.mended.length} mended`}. {LENGTH - (n % LENGTH)} to go until {n < LENGTH ? "your first length is" : "this length is"} finished.</>}</p>
         <p className="acts">
           {!data.now.done.length && <Link className="go" href="/">{n ? "Weave today's row" : "Spin the first one"}</Link>}
-          {n > 0 && <button className={data.now.done.length ? "go" : "alt"} onClick={async () => { const b = await loom.picture(); if (b) await giveFile(b, `my-cloth-${n}-rows.png`); }}>Save a picture</button>}
-          {data.events.length > 0 && <button className="alt" aria-pressed={list} onClick={() => setList(!list)}>{list ? "Show the cloth" : "Show as a list"}</button>}
+          {n > 0 && !flat && <button className={data.now.done.length ? "go" : "alt"} onClick={async () => { const b = await loom.picture(); if (b) await giveFile(b, `my-cloth-${n}-rows.png`); }}>Save a picture</button>}
+          {data.events.length > 0 && !flat && <button className="alt" aria-pressed={list} onClick={() => setList(!list)}>{list ? "Show the cloth" : "Show as a list"}</button>}
         </p>
       </div>
       {list ? <History data={data} open={setOpen} /> : (
