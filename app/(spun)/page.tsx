@@ -18,11 +18,27 @@ function passing(d: Data, n: number, only?: Mode): Face[] {
   return Array.from({ length: n }, (_, i) => { const m = only ?? ROLL[(i * 3 + 1) % ROLL.length], l = d.lists[m]; return l.length ? faceOf({ mode: m, item: l[Math.floor(Math.random() * l.length)] }) : REST; });
 }
 
+/** The cloth grows up from the bottom edge to fill a strip, but it always leaves room for the words. */
+function useStrip(threads: number) {
+  const stage = useRef<HTMLDivElement>(null), under = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const fit = () => {
+      if (!stage.current || !under.current) return; // already leaving
+      const phone = innerWidth <= 760, tabs = phone ? 62 : 0, words = (phone ? 58 : 72) + stage.current.offsetHeight + under.current.offsetHeight + 44;
+      const strip = Math.min(innerHeight * .18, threads * loom.cell, innerHeight - tabs - words), fell = strip < 24 ? 1.06 : 1 - (strip + tabs) / innerHeight;
+      loom.set({ fell }); document.documentElement.style.setProperty("--fell", fell.toFixed(4));
+    };
+    const ro = new ResizeObserver(fit); ro.observe(stage.current!); ro.observe(under.current!); addEventListener("resize", fit); fit();
+    return () => { ro.disconnect(); removeEventListener("resize", fit); };
+  }, [threads]);
+  return { stage, under };
+}
+
 export default function Today() {
   const data = useData(), router = useRouter();
   const [busy, setBusy] = useState(false), [only, setOnly] = useState<Mode | "">(""), [linked, setLinked] = useState<Pick | null>(null);
   const [weaving, setWeaving] = useState<Ev | null>(null), [flying, setFlying] = useState(false), [again, setAgain] = useState(false);
-  const news = useRef<HTMLParagraphElement>(null);
+  const news = useRef<HTMLParagraphElement>(null), { stage, under } = useStrip(data?.cloth.threads ?? 0);
 
   // a shared link: /?m=speak&t=Some topic (made by either look, now or years ago)
   useEffect(() => {
@@ -79,13 +95,13 @@ export default function Today() {
 
   return (
     <div className="today">
-      <div className="stage">
+      <div ref={stage} className="stage">
         {label.node}
         {canSpin && <button className="spin-hit" onClick={() => void spin()} onPointerDown={() => { unlock(); label.press(true); }} onPointerUp={() => label.press(false)} onPointerLeave={(e) => e.buttons && label.press(false)}><span className="unseen">Spin for today&apos;s topic</span></button>}
       </div>
       {flying && <i className="shuttle" aria-hidden />}
       <p ref={news} className="unseen" aria-live="polite" />
-      <div className="under" data-busy={busy || !data || undefined}>
+      <div ref={under} className="under" data-busy={busy || !data || undefined}>
         {!data || busy || flying ? null
           : weaving ? <Woven data={data} e={weaving} more={() => { setWeaving(null); setAgain(true); }} />
           : linked ? <Offer data={data} why={linked.why} mode={linked.mode} begin={begin} instead={() => { history.replaceState(null, "", "/"); setLinked(null); setAgain(true); }} />

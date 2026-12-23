@@ -24,13 +24,6 @@ export function Shell({ children }: { children: ReactNode }) {
     return off ?? undefined;
   }, []);
   useEffect(() => { loom.set(SCENES[path] ?? SCENES.other); loom.roll(0); scrollTo(0, 0); }, [path]);
-  // on Today the cloth grows up from the bottom edge until it fills a strip
-  const threads = data?.cloth.threads ?? 0;
-  useEffect(() => {
-    if (path !== "/") return;
-    const fit = () => { const tabs = innerWidth <= 760 ? 62 : 0, fell = threads ? 1 - Math.min(.18, (threads * loom.cell) / innerHeight) - tabs / innerHeight : 1.06; loom.set({ fell }); document.documentElement.style.setProperty("--fell", String(fell)); };
-    fit(); addEventListener("resize", fit); return () => removeEventListener("resize", fit);
-  }, [path, threads]);
   useEffect(() => { if (data) loom.rows(data.cloth.bands, data.cloth.threads); }, [data?.cloth]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { loom.calm(calm); document.documentElement.classList.toggle("calm", calm); }, [calm]);
   useEffect(() => { if (ground) { loom.ground(ground); document.documentElement.style.setProperty("--ground", ground); } }, [ground]);

@@ -54,8 +54,8 @@ input:focus,textarea:focus,select:focus{border-color:var(--dye);outline:none}opt
 .label[data-size=m] .label-big{font-size:min(7.6vw,10.4vh,82px)}.label[data-size=s] .label-big{font-size:min(6.6vw,8vh,62px);line-height:1}
 
 /* ---- today ---- */
-.today{height:100dvh;min-height:560px;padding:var(--bar) var(--pad) max(20px,calc((1 - var(--fell,.82))*100vh + 10px));display:grid;grid-template-rows:1fr auto;justify-items:center;gap:clamp(14px,3vh,30px);overflow:clip}
-.stage{position:relative;width:min(1000px,100%);align-self:end}
+.today{min-height:100dvh;padding:var(--bar) var(--pad) max(20px,calc((1 - var(--fell,.82))*100vh + 10px));display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:clamp(14px,3vh,30px);overflow:clip}
+.stage{position:relative;width:min(1000px,100%)}
 .spin-hit{position:absolute;inset:0;width:100%;border-radius:5px}
 .under{width:min(1000px,100%);min-height:clamp(120px,23vh,190px);display:grid;align-content:start;gap:clamp(8px,1.7vh,16px);transition:opacity .4s}.under>*{animation:rise .5s both}.under>:nth-child(2){animation-delay:.07s}.under>:nth-child(3){animation-delay:.14s}
 @keyframes rise{from{opacity:0;transform:translateY(12px)}}
@@ -72,7 +72,7 @@ input:focus,textarea:focus,select:focus{border-color:var(--dye);outline:none}opt
   .brand{font-size:25px}
   .bar nav{position:fixed;inset:auto 0 0;justify-content:space-around;gap:0;padding:4px 6px calc(4px + env(safe-area-inset-bottom));background:color-mix(in srgb,var(--ground) 90%,#000);border-top:1px solid var(--hair)}
   .bar nav a{font-size:15px;padding:12px 6px 14px}.bar nav a::after{bottom:8px}
-  .today{min-height:620px}.under{min-height:0}
+  .today{padding-bottom:calc(max((1 - var(--fell,.82))*100vh,58px + env(safe-area-inset-bottom)) + 10px)}.under{min-height:186px}
   .label{padding:30px 26px;min-height:30vh}.label[data-woven]>*{max-width:none}.label[data-woven]::after{display:none}.label[data-size=xl] .label-big{font-size:min(25vw,20vh)}.label[data-size=l] .label-big{font-size:min(13vw,9.4vh)}.label[data-size=m] .label-big{font-size:min(10vw,6.6vh)}.label[data-size=s] .label-big{font-size:min(8vw,5vh)}
   .acts{gap:2px 22px}.go{width:100%;text-align:center}
 }
