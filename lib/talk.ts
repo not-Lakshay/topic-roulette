@@ -88,7 +88,7 @@ export class Session {
   start() {
     this.running = true; this.startedAt = performance.now(); this.levels = []; this.voiced = [];
     this.hear();
-    this.recorder?.start(1000);
+    this.recorder?.start(); // in one piece: MP4s cut into chunks don't open in Windows
     if (!this.stream) this.timer = window.setInterval(() => { this.levels.push(this.level); this.voiced.push(this.level > .02); this.level *= .82; }, STEP);
   }
   get seconds() { return this.startedAt ? (performance.now() - this.startedAt) / 1000 : 0; }
