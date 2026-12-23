@@ -75,12 +75,12 @@ function History({ data, open }: { data: Data; open: (e: Ev) => void }) {
 
 function Detail({ e, close }: { e: Ev; close: () => void }) {
   const box = useRef<HTMLDialogElement>(null), [rec, setRec] = useState<Rec | null | undefined>(undefined), x = e.x ?? {}, M = MODES_INFO[e.mode];
-  useEffect(() => { const d = box.current!; d.showModal(); return () => d.close(); }, []);
+  useEffect(() => { const d = box.current!; if (!d.open) d.showModal(); }, []); // every way out is the dialog's own close(), which hands the focus back
   useEffect(() => { recs.get(e.id).then((r) => setRec(r ?? null), () => setRec(null)); }, [e.id]);
   const link = x.link && /^https?:\/\//i.test(x.link) ? x.link : null;
   const facts = [x.k === "tiny" && "30-second version", x.sec && x.k !== "tiny" && `${x.sec} seconds`, x.wpm && `${x.wpm} words a minute`, x.fillers !== undefined && `${x.fillers} fillers a minute`, x.feel && { rough: "Felt rough", ok: "Felt fine", good: "Felt good" }[x.feel]].filter(Boolean);
   return (
-    <dialog ref={box} className="detail" style={{ "--dye": M.dye } as React.CSSProperties} onClose={close} onClick={(ev) => ev.target === box.current && close()}>
+    <dialog ref={box} className="detail" style={{ "--dye": M.dye } as React.CSSProperties} onClose={close} onClick={(ev) => ev.target === box.current && box.current.close()}>
       <div>
         <div className="tag"><span>{M.name}, {niceDate(e.date)}</span><strong>{words(e)}</strong></div>
         <p className="aside">{e.status === "ok" ? M.yarn : e.status === "no" ? "Skipped. It comes back on its own." : "Picked, not done."}</p>
@@ -90,7 +90,7 @@ function Detail({ e, close }: { e: Ev; close: () => void }) {
         {x.missed && <p>Left out of the design: {x.missed}.</p>}
         {rec && <Player rec={rec} />}
         {rec === null && (x.wpm || x.v) && <p className="aside">The recording isn&apos;t on this device.</p>}
-        <p className="acts"><button className="go" onClick={close}>Close</button><button className="alt" onClick={async (ev) => { const b = ev.currentTarget; await navigator.clipboard.writeText(`${location.origin}/?m=${e.mode}&t=${encodeURIComponent(e.item)}`); b.textContent = "Link copied"; }}>Copy a link to this topic</button></p>
+        <p className="acts"><button className="go" onClick={() => box.current!.close()}>Close</button><button className="alt" onClick={async (ev) => { const b = ev.currentTarget; await navigator.clipboard.writeText(`${location.origin}/?m=${e.mode}&t=${encodeURIComponent(e.item)}`); b.textContent = "Link copied"; }}>Copy a link to this topic</button></p>
       </div>
     </dialog>
   );
