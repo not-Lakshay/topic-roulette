@@ -22,10 +22,9 @@ export async function hearing(): Promise<{ device: "available" | "downloadable" 
 export const installPack = async () => { try { return !!(await recogniser()?.install?.(LOCAL)); } catch { return false; } };
 
 /** Phones let only one thing use the microphone at a time. */
-export const oneAtATime = () => /Android|iPhone|iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
+const oneAtATime = () => /Android|iPhone|iPad/.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.userAgent));
 
 export type Heard = Talk & { v: string; blob: Blob | null };
-export type Frame = { canvas: HTMLCanvasElement; paint: (video: HTMLVideoElement) => void };
 const STEP = 100; // ms between loudness samples
 
 export class MicError extends Error {}
@@ -33,22 +32,19 @@ export class Session {
   level = 0; levels: number[] = []; text = ""; interim = ""; startedAt = 0;
   /** why there are no words, if listening was wanted but failed */
   deaf = "";
-  private stream: MediaStream | null = null; private ctx: AudioContext | null = null; private timer = 0; private paintTimer = 0;
+  private stream: MediaStream | null = null; private ctx: AudioContext | null = null; private timer = 0;
   private rec: Recogniser | null = null; private recorder: MediaRecorder | null = null; private parts: Blob[] = []; private running = false; private voiced: boolean[] = [];
 
-  /** Ask for the microphone (and camera) and get everything ready. */
-  static async open(o: { listen: Listen; record: boolean; frame?: Frame; tall?: boolean }): Promise<Session> {
+  /** Ask for the microphone and get everything ready. */
+  static async open(o: { listen: Listen; record: boolean }): Promise<Session> {
     const s = new Session(), R = o.listen === "off" ? undefined : recogniser();
-    const share = !(oneAtATime() && R && !o.record); // on a phone, listening gets the microphone to itself
+    const share = !(oneAtATime() && R); // on a phone, listening gets the microphone to itself, so nothing is recorded
     if (share) {
       try {
-        s.stream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-          video: o.frame ? { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 }, facingMode: "user" } : false,
-        });
+        s.stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
       } catch (e) {
         const n = (e as Error).name;
-        throw new MicError(n === "NotAllowedError" ? `The ${o.frame ? "camera or microphone" : "microphone"} is blocked. Allow it from the icon in the address bar, then try again.` : n === "NotFoundError" ? `I can't find a ${o.frame ? "camera and microphone" : "microphone"} on this device.` : n === "NotReadableError" ? "Another app is using the microphone. Close it and try again." : "The microphone didn't start.");
+        throw new MicError(n === "NotAllowedError" ? "The microphone is blocked. Allow it from the icon in the address bar, then try again." : n === "NotFoundError" ? "I can't find a microphone on this device." : n === "NotReadableError" ? "Another app is using the microphone. Close it and try again." : "The microphone didn't start.");
       }
       s.ctx = new AudioContext(); const an = s.ctx.createAnalyser(); an.fftSize = 1024; s.ctx.createMediaStreamSource(new MediaStream(s.stream.getAudioTracks())).connect(an);
       const buf = new Float32Array(an.fftSize); let floor = .01;
@@ -58,15 +54,7 @@ export class Session {
         if (s.running) { s.levels.push(rms); s.voiced.push(rms > floor * 2.6 + .006); }
       }, STEP);
       if (o.record && "MediaRecorder" in window) {
-        let source = s.stream;
-        if (o.frame) {
-          const video = document.createElement("video"); video.srcObject = s.stream; video.muted = true; video.playsInline = true; await video.play();
-          const { canvas, paint } = o.frame, tick = () => { paint(video); s.paintTimer = requestAnimationFrame(tick); }; tick();
-          source = new MediaStream([...canvas.captureStream(30).getVideoTracks(), ...s.stream.getAudioTracks()]);
-        }
-        const types = o.frame ? ["video/mp4;codecs=avc1.42E01F,mp4a.40.2", "video/mp4", "video/webm;codecs=vp9,opus", "video/webm"] : ["audio/webm;codecs=opus", "audio/mp4"];
-        const mimeType = types.find((t) => MediaRecorder.isTypeSupported(t));
-        s.recorder = new MediaRecorder(source, { mimeType, audioBitsPerSecond: o.frame ? 128_000 : 48_000, videoBitsPerSecond: 3_500_000 });
+        s.recorder = new MediaRecorder(s.stream, { mimeType: ["audio/webm;codecs=opus", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported(t)), audioBitsPerSecond: 48_000 });
         s.recorder.ondataavailable = (e) => { if (e.data.size) s.parts.push(e.data); };
       }
     }
@@ -88,7 +76,7 @@ export class Session {
   start() {
     this.running = true; this.startedAt = performance.now(); this.levels = []; this.voiced = [];
     this.hear();
-    this.recorder?.start(); // in one piece: MP4s cut into chunks don't open in Windows
+    this.recorder?.start();
     if (!this.stream) this.timer = window.setInterval(() => { this.levels.push(this.level); this.voiced.push(this.level > .02); this.level *= .82; }, STEP);
   }
   get seconds() { return this.startedAt ? (performance.now() - this.startedAt) / 1000 : 0; }
@@ -109,7 +97,7 @@ export class Session {
     return { text, sec, target, first: from < 0 ? sec : from * STEP / 1000, pauses, cut, v: squeeze(this.levels), blob: this.parts.length ? new Blob(this.parts, { type }) : null };
   }
   close() {
-    this.running = false; clearInterval(this.timer); cancelAnimationFrame(this.paintTimer);
+    this.running = false; clearInterval(this.timer);
     try { this.rec?.abort(); } catch { /* not started */ }
     if (this.recorder?.state === "recording") this.recorder.stop();
     this.stream?.getTracks().forEach((t) => t.stop()); void this.ctx?.close().catch(() => {}); this.stream = null; this.ctx = null;

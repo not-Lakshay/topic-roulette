@@ -56,10 +56,10 @@ export function pick(o: { events: Ev[]; lists: Lists; used: Record<Mode, Set<str
   const unseen = all.filter((t) => !used[mode].has(t)), pool = unseen.length ? unseen : all.length ? all : lists[mode];
   const item = pool[Math.floor(rnd() * pool.length)], gap = since(mode);
   const top = (ORDER as Mode[]).map((m) => [m, month.filter((e) => e.mode === m && e.status === "ok" && daysBetween(e.date, today) < 7).length] as const).sort((a, b) => b[1] - a[1])[0];
-  const why = only ? `You asked for ${name}.`
-    : gap === null ? `You haven't tried ${name} here yet.`
-    : gap >= 4 ? `You haven't done ${name} for ${gap} days.`
-    : top[0] !== mode && top[1] >= 3 ? `${MODES_INFO[top[0]].name} came up ${top[1]} times this week, so this one leans the other way.`
+  // with a mode chosen by hand, the reason is about the topic
+  const why = !only && gap === null ? `You haven't tried ${name} here yet.`
+    : !only && gap! >= 4 ? `You haven't done ${name} for ${gap} days.`
+    : !only && top[0] !== mode && top[1] >= 3 ? `${MODES_INFO[top[0]].name} came up ${top[1]} times this week, so this one leans the other way.`
     : unseen.length ? `You've never had this one before.` : `You've been through all of ${name}, so it starts again.`;
   return { mode, item, why };
 }
@@ -96,13 +96,13 @@ export function tinyDays(events: Ev[]) {
 /** After this many tiny days in a row, only a full one is on offer. */
 export const TINY_LIMIT = 3;
 
-/** Where today stands. `ask` = something from an earlier day that still needs its result. */
+/** Where today stands. `ask` = something from an earlier day that still needs its result. Every mode can have its own open topic. */
 export function todayState(events: Ev[], today: string) {
   const now = events.filter((e) => e.date === today);
   return {
     ask: events.find((e) => e.x?.taken && e.status === null && e.date < today && daysBetween(e.date, today) <= 7) ?? null,
-    building: now.find((e) => e.x?.taken && e.status === null) ?? null,
-    open: now.find((e) => e.status === null && !e.x?.taken) ?? null,
+    building: now.filter((e) => e.x?.taken && e.status === null),
+    open: now.filter((e) => e.status === null && !e.x?.taken),
     done: now.filter((e) => e.status === "ok"),
     respinUsed: now.some((e) => e.x?.k === "respin"),
   };

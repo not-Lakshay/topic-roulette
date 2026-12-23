@@ -1,15 +1,14 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { dayNumber } from "@/public/sync.js";
 import { sound, unlock } from "@/lib/sound";
 import { prefs, type Listen } from "@/lib/state";
-import { hearing, installPack, MicError, oneAtATime, Session, type Heard } from "@/lib/talk";
+import { hearing, installPack, MicError, Session, type Heard } from "@/lib/talk";
 import type { Face } from "../label";
-import { drawThread, strand } from "../thread";
+import { drawThread } from "../thread";
 
 /** Seconds you may run over to finish a sentence, like the grace period at a speaking club. */
 const GRACE = 8;
-export type Said = Heard & { typed?: boolean; video?: boolean };
+export type Said = Heard & { typed?: boolean };
 const maker = () => (/Edg\//.test(navigator.userAgent) ? "Microsoft" : /Chrome\//.test(navigator.userAgent) ? "Google" : "Apple");
 
 /** Asked once, before the first talk: who turns your voice into words? */
@@ -38,53 +37,33 @@ export function Hearing({ done }: { done: () => void }) {
   );
 }
 
-type Props = { face: Face; seconds: number; cues: [number, string][]; focus?: string | null; video?: boolean; whole?: boolean; cancel: () => void; done: (s: Said) => void };
-type Stage = "opening" | "framing" | "count" | "live" | "wrapping" | "blocked" | "typing" | "timing";
+type Props = { face: Face; seconds: number; cues: [number, string][]; focus?: string | null; whole?: boolean; cancel: () => void; done: (s: Said) => void };
+type Stage = "opening" | "live" | "wrapping" | "blocked" | "typing" | "timing";
 
 /** One talk, from opening the microphone to handing over what was said. */
-export function TalkView({ face, seconds, cues, focus, video, whole, cancel, done }: Props) {
+export function TalkView({ face, seconds, cues, focus, whole, cancel, done }: Props) {
   const least = Math.min(15, seconds / 2); // a few words aren't a practice
   const [stage, setStage] = useState<Stage>("opening"), [error, setError] = useState(""), [cue, setCue] = useState(cues[0][1]), [left, setLeft] = useState(seconds), [text, setText] = useState("");
-  const [tall, setTall] = useState(true), [count, setCount] = useState(3), [words, setWords] = useState(""), [deaf, setDeaf] = useState("");
-  const thread = useRef<HTMLCanvasElement>(null), frame = useRef<HTMLCanvasElement>(null), session = useRef<Session | null>(null), over = useRef(false), t0 = useRef(0);
-  const phone = typeof navigator !== "undefined" && oneAtATime();
+  const [words, setWords] = useState(""), [deaf, setDeaf] = useState("");
+  const thread = useRef<HTMLCanvasElement>(null), session = useRef<Session | null>(null), over = useRef(false), t0 = useRef(0);
 
   const finish = useCallback(async (byClock = false) => {
     const s = session.current; if (!s || over.current) return;
     over.current = true; setStage("wrapping"); sound.bell();
     const said = await s.stop(seconds, byClock); session.current = null;
-    done({ ...said, video });
-  }, [done, seconds, video]);
+    done(said);
+  }, [done, seconds]);
 
   const begin = useCallback(() => { const s = session.current; if (!s) return; s.start(); t0.current = performance.now(); setStage("live"); sound.bell(true); }, []);
-
-  /* paint the camera with the topic on it; this canvas is what gets recorded */
-  const paint = useCallback((v: HTMLVideoElement) => {
-    const cv = frame.current; if (!cv) return;
-    const g = cv.getContext("2d")!, W = cv.width, H = cv.height, k = Math.max(W / (v.videoWidth || 1), H / (v.videoHeight || 1)), u = Math.min(W, H) / 720;
-    g.drawImage(v, (W - v.videoWidth * k) / 2, (H - v.videoHeight * k) / 2, v.videoWidth * k, v.videoHeight * k);
-    const css = getComputedStyle(document.body), display = css.getPropertyValue("--display") || "serif", sans = css.getPropertyValue("--text") || "sans-serif";
-    const pad = 40 * u, inner = 34 * u, size = (face.big.length > 60 ? 38 : face.big.length > 30 ? 46 : 58) * u, wide = (W > H ? .62 : 1) * W - pad * 2 - inner * 2;
-    g.font = `800 ${size}px ${display}`; const lines: string[] = [];
-    for (const w of face.big.split(" ")) { const last = lines[lines.length - 1]; if (last !== undefined && g.measureText(last + " " + w).width <= wide) lines[lines.length - 1] = last + " " + w; else lines.push(w); }
-    const boxW = wide + inner * 2, boxH = lines.length * size * 1.04 + inner * 2 + 34 * u;
-    g.save(); g.shadowColor = "rgb(0 0 0 / .5)"; g.shadowBlur = 30 * u; g.fillStyle = face.dye; g.fillRect(pad, pad, boxW, boxH); g.restore();
-    g.strokeStyle = "rgb(30 11 29 / .5)"; g.lineWidth = 2.5 * u; g.setLineDash([9 * u, 7 * u]); g.strokeRect(pad + 9 * u, pad + 9 * u, boxW - 18 * u, boxH - 18 * u); g.setLineDash([]);
-    g.fillStyle = "#1e0b1d"; g.textBaseline = "top"; g.font = `650 ${23 * u}px ${sans}`; g.fillText(`${face.small}. Day ${face.mode ? dayNumber(face.mode) : 1}`, pad + inner, pad + inner - 5 * u);
-    g.font = `800 ${size}px ${display}`; lines.forEach((l, i) => g.fillText(l, pad + inner, pad + inner + 32 * u + i * size * 1.04));
-    const s = session.current; if (s?.startedAt) { const gone = Math.min(1, s.seconds / seconds), y = H - 150 * u, dark = g.createLinearGradient(0, H - 220 * u, 0, H); dark.addColorStop(0, "rgb(20 6 20 / 0)"); dark.addColorStop(1, "rgb(20 6 20 / .75)"); g.fillStyle = dark; g.fillRect(0, H - 220 * u, W, 220 * u); strand(g, s.levels, { dye: face.dye, part: gone, x: pad, y, w: W - pad * 2, h: 90 * u }); }
-  }, [face, seconds]);
 
   const open = useCallback(async () => {
     setStage("opening"); setError(""); over.current = false;
     if (!navigator.mediaDevices?.getUserMedia) { setError("This browser can't use a microphone here. It needs a secure (https) address."); return setStage("blocked"); }
     try {
-      if (video && frame.current) { frame.current.width = tall ? 720 : 1280; frame.current.height = tall ? 1280 : 720; }
-      const s = await Session.open({ listen: video && phone ? "off" : prefs.listen ?? "off", record: video || prefs.keep, frame: video && frame.current ? { canvas: frame.current, paint } : undefined });
-      session.current?.close(); session.current = s; setDeaf(s.deaf);
-      if (video) setStage("framing"); else begin();
+      const s = await Session.open({ listen: prefs.listen ?? "off", record: prefs.keep });
+      session.current?.close(); session.current = s; setDeaf(s.deaf); begin();
     } catch (e) { setError(e instanceof MicError ? e.message : "The microphone didn't start."); if (!(e instanceof MicError)) console.error(e); setStage("blocked"); }
-  }, [begin, paint, phone, tall, video]);
+  }, [begin]);
   useEffect(() => { let on = true; queueMicrotask(() => on && void open()); return () => { on = false; session.current?.close(); session.current = null; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -103,7 +82,6 @@ export function TalkView({ face, seconds, cues, focus, video, whole, cancel, don
     tick(); return () => cancelAnimationFrame(raf);
   }, [stage, cues, face.dye, seconds, finish, done]);
 
-  const countdown = () => { let n = 3; setCount(n); setStage("count"); sound.bell(); const t = setInterval(() => { if (--n > 0) { setCount(n); sound.bell(); } else { clearInterval(t); begin(); } }, 800); };
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (stage === "live" && !whole && seconds - left >= least && e.code === "Space" && !(e.target as HTMLElement).closest("a,button,input,textarea")) { e.preventDefault(); void finish(); } };
     addEventListener("keydown", key); return () => removeEventListener("keydown", key);
@@ -114,9 +92,8 @@ export function TalkView({ face, seconds, cues, focus, video, whole, cancel, don
 
   const live = stage === "live" || stage === "timing" || stage === "wrapping";
   return (
-    <section className={"talk" + (video ? " filmed" : "")} data-stage={stage}>
+    <section className="talk" data-stage={stage}>
       <div className="tag" style={{ "--dye": face.dye } as React.CSSProperties}><span>{face.small}</span><strong>{face.big}</strong></div>
-      {video && <canvas ref={frame} className="film" data-tall={tall || undefined} width={720} height={1280} aria-label="Camera preview with your topic on it" />}
 
       {stage === "blocked" ? (
         <div className="stuck"><h2>I can&apos;t hear you</h2><p className="lead">{error}</p>
@@ -128,14 +105,13 @@ export function TalkView({ face, seconds, cues, focus, video, whole, cancel, don
         </form>
       ) : (
         <>
-          <div className="cue"><p aria-live="polite">{stage === "opening" ? "Opening the microphone" : stage === "framing" ? "Get comfortable, then start" : stage === "count" ? String(count) : stage === "wrapping" ? "Listening back" : cue}</p>
+          <div className="cue"><p aria-live="polite">{stage === "opening" ? "Opening the microphone" : stage === "wrapping" ? "Listening back" : cue}</p>
             {focus && live && seconds - left < 9 && <span>This time: {focus}</span>}</div>
           <canvas ref={thread} className="voice" aria-hidden />
           <div className="foot">
             <p className="clock stitch" aria-hidden>{live ? (left >= 60 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}` : left) : ""}</p>
             <p className="acts">
-              {stage === "framing" ? <><button className="go" onClick={countdown}>Start recording</button><button className="alt" onClick={() => setTall((t) => { if (frame.current) { frame.current.width = t ? 1280 : 720; frame.current.height = t ? 720 : 1280; } return !t; })}>{tall ? "Make it wide" : "Make it tall"}</button></>
-                : live && !whole && <button className="go" disabled={stage === "wrapping" || seconds - left < least} onClick={() => (stage === "timing" ? done({ text: "", sec: seconds - left, target: seconds, first: 0, pauses: 0, cut: false, v: "", blob: null }) : void finish())}>I&apos;m done</button>}
+              {live && !whole && <button className="go" disabled={stage === "wrapping" || seconds - left < least} onClick={() => (stage === "timing" ? done({ text: "", sec: seconds - left, target: seconds, first: 0, pauses: 0, cut: false, v: "", blob: null }) : void finish())}>I&apos;m done</button>}
               {stage !== "wrapping" && <button className="alt" onClick={cancel}>Back</button>}
             </p>
             <p className="aside words">{deaf || (stage === "live" ? words : "")}</p>

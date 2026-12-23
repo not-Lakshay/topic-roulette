@@ -8,7 +8,7 @@ export function drawThread(cv: HTMLCanvasElement, levels: number[], o: { dye: st
   const g = cv.getContext("2d")!; g.setTransform(s, 0, 0, s, 0, 0); g.clearRect(0, 0, w, h);
   strand(g, levels, { ...o, x: 0, y: 0, w, h });
 }
-export function strand(g: CanvasRenderingContext2D, levels: number[], o: { dye: string; part?: number; played?: number; top?: number; x: number; y: number; w: number; h: number }) {
+function strand(g: CanvasRenderingContext2D, levels: number[], o: { dye: string; part?: number; played?: number; top?: number; x: number; y: number; w: number; h: number }) {
   const { w, h } = o, end = w * (o.part ?? 1), mid = h / 2, n = levels.length, top = o.top ?? Math.max(.05, ...levels);
   g.save(); g.translate(o.x, o.y); g.lineCap = "round";
   g.strokeStyle = "rgb(247 236 216 / .38)"; g.lineWidth = 2; g.setLineDash([1, 8]); g.beginPath(); g.moveTo(end + 6, mid); g.lineTo(w, mid); g.stroke(); g.setLineDash([]);

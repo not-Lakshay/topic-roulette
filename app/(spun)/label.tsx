@@ -12,7 +12,7 @@ export const faceOf = (p: { mode: Mode; item: string }): Face => {
   return { mode: p.mode, small: MODES_INFO[p.mode].name + (tag ? `, ${tag}` : ""), big: text, dye: MODES_INFO[p.mode].dye };
 };
 const sizeOf = (s: string) => (s.length <= 8 ? "xl" : s.length <= 34 ? "l" : s.length <= 62 ? "m" : "s");
-const still = () => document.documentElement.classList.contains("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+export const still = () => document.documentElement.classList.contains("calm") || matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 export function useLabel(face: Face, busy: boolean) {
   const box = useRef<HTMLDivElement>(null), small = useRef<HTMLParagraphElement>(null), big = useRef<HTMLHeadingElement>(null), wound = useRef(0);

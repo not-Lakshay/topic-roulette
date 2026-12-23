@@ -137,7 +137,7 @@ function create() {
 
   function draw(time: number) {
     const g = gl!, fell = cur.fell * H, cols = Math.ceil(W / S / CELL), cell = CELL * S;
-    const first = Math.floor(roll / CELL), need = Math.ceil((H - fell) / cell) + 2;
+    const first = Math.floor(roll / CELL), need = Math.max(0, Math.ceil((H - fell) / cell)) + 2; // the cloth can start below the screen
     if (cols > 0 && (stale || cols !== have.cols || first < have.from || first + need > have.from + have.count)) {
       const from = Math.max(0, first - 60), count = need + 120;
       g.bindTexture(g.TEXTURE_2D, tex); g.texImage2D(g.TEXTURE_2D, 0, g.RGBA8, cols, count, 0, g.RGBA, g.UNSIGNED_BYTE, paint(bands, cols, from, count));
@@ -160,7 +160,7 @@ function create() {
   }
   function step(now: number) {
     raf = 0; if (!gl || !cv || gl.isContextLost()) return;
-    const dt = Math.min(.034, (now - last) / 1000 || .016); last = now;
+    const dt = Math.min(.034, Math.max(0, now - last) / 1000 || .016); last = now; // after a stall a frame can be stamped earlier than the wake-up
     const ease = (r: number) => 1 - Math.exp(-dt * r); let busy = false;
     for (const k of Object.keys(goal) as (keyof Goal)[]) { const d = goal[k] - cur[k]; if (Math.abs(d) > .0004) { cur[k] = still() ? goal[k] : cur[k] + d * ease(5); busy = true; } }
     if (ground.some((x, i) => Math.abs(x - groundTo[i]) > .002)) { ground = ground.map((x, i) => x + (groundTo[i] - x) * ease(3)); busy = true; }

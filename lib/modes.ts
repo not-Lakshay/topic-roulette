@@ -8,6 +8,8 @@ export type Extra = {
   k?: "full" | "tiny" | "respin" | "talk20";
   /** accepted, result comes later (a challenge, a build) */
   taken?: 1;
+  /** came from "Surprise me" */
+  any?: 1;
   feel?: "rough" | "ok" | "good";
   sec?: number; words?: number; wpm?: number; fillers?: number;
   point?: boolean; start?: boolean; end?: boolean; fix?: string;

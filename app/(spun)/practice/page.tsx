@@ -5,14 +5,14 @@ import { store } from "@/public/sync.js";
 import { coach, type Coached } from "@/lib/coach";
 import { cuesFor, MODES_INFO, type Ev, topicOf, type Extra } from "@/lib/modes";
 import { loom } from "@/lib/loom";
-import { fileName, giveFile, recs } from "@/lib/recs";
+import { recs } from "@/lib/recs";
 import { designCheck, ENOUGH_WORDS, FIXES, followUp, review, type Review } from "@/lib/review";
 import { sound, unlock } from "@/lib/sound";
 import { fresh, prefs, updateSpin, useData } from "@/lib/state";
 import { faceOf, type Face } from "../label";
 import { Hearing, TalkView, type Said } from "./talk";
 
-type Kind = "" | "tiny" | "20" | "video";
+type Kind = "" | "tiny" | "20";
 type Step = "work" | "accept" | "talk" | "next" | "answer" | "review" | "proof" | "twenty" | "silent";
 /** The microphone was on and picked up next to nothing. */
 const silent = (s: Said) => s.v !== "" && !/[4-9a-z]/.test(s.v);
@@ -24,8 +24,8 @@ export default function Practice() {
 
   useEffect(() => { // pin the topic once: later syncing must not swap it mid-talk
     if (!data || ev) return;
-    const e = data.now.open ?? data.now.building; if (!e) return router.replace("/");
-    const k = (new URL(location.href).searchParams.get("k") ?? "") as Kind;
+    const q = new URL(location.href).searchParams, id = q.get("e"), k = (q.get("k") ?? "") as Kind;
+    const e = data.events.find((x) => x.id === id && x.status === null) ?? data.now.open[0] ?? data.now.building[0]; if (!e) return router.replace("/");
     setEv(e); setKind(k); setStep(first(e, k));
   }, [data, ev, router]);
   useEffect(() => { if (ev) document.documentElement.style.setProperty("--dye", MODES_INFO[ev.mode].dye); }, [ev]);
@@ -39,13 +39,13 @@ export default function Practice() {
   const keep = useCallback(async (e: Ev, s: Said) => {
     if (!s.blob) return;
     const words = s.text.split(/\s+/).filter(Boolean).length;
-    try { await recs.put({ id: e.id, at: e.at, date: e.date, mode: e.mode, item: e.item, kind: s.video ? "video" : "audio", blob: s.blob, sec: s.sec, text: s.text, v: s.v, wpm: words ? Math.round(words / (s.sec / 60)) : undefined }); } catch (err) { console.warn("recording not kept:", err); }
+    try { await recs.put({ id: e.id, at: e.at, date: e.date, mode: e.mode, item: e.item, kind: "audio", blob: s.blob, sec: s.sec, text: s.text, v: s.v, wpm: words ? Math.round(words / (s.sec / 60)) : undefined }); } catch (err) { console.warn("recording not kept:", err); }
   }, []);
 
   const spoke = useCallback((s: Said) => {
     if (!ev) return;
     setSaid(s);
-    if (kind && kind !== "video" && silent(s)) return setStep("silent");
+    if (kind && silent(s)) return setStep("silent");
     if (kind === "20") return setStep("twenty");
     void keep(ev, s);
     if (kind === "tiny") { const next = updateSpin(ev, "ok", { k: "tiny", sec: Math.round(s.sec), ...(s.v ? { v: s.v } : {}), ...(s.typed ? { note: s.text.slice(0, 200) } : {}) }); fresh.id = next.id; return router.push("/"); }
@@ -62,7 +62,7 @@ export default function Practice() {
 
   if ((step === "talk" || step === "answer") && prefs.listen === null) return <Hearing done={() => {}} />;
   switch (step) {
-    case "talk": return <TalkView key={kind} face={face} cues={cues} seconds={kind === "tiny" ? 30 : kind === "20" ? 20 : M.talk} focus={kind === "tiny" || kind === "20" ? null : focus} whole={kind === "20"} video={kind === "video"} cancel={home} done={spoke} />;
+    case "talk": return <TalkView key={kind} face={face} cues={cues} seconds={kind === "tiny" ? 30 : kind === "20" ? 20 : M.talk} focus={kind === "tiny" || kind === "20" ? null : focus} whole={kind === "20"} cancel={home} done={spoke} />;
     case "answer": return <TalkView key="answer" face={{ ...face, small: "Follow-up", big: question }} cues={[[0, "Answer it straight away"], [.6, "Finish with one clear sentence"]]} seconds={45} cancel={() => setStep("next")} done={answered} />;
     case "silent": return (
       <section className="sheet"><h1>I heard silence.</h1><p className="lead">Say anything at all, even badly. That&apos;s the whole exercise.</p>
@@ -76,7 +76,7 @@ export default function Practice() {
     case "next": return <NextQuestion face={face} question={question} design={design} heard={enough(said)} speak={mode === "interview"} answer={() => { unlock(); setStep("answer"); }} skip={() => setStep("review")} />;
     case "review": {
       const r = enough(said) ? review(said!, topic, mode, tag, lastFix) : null, r2 = second && enough(second) ? review({ ...second, target: 45 }, question, "speak", null) : null;
-      return <Feedback ev={ev} face={face} said={said!} r={r} r2={r2} ai={ai} design={design} question={second ? question : ""} finish={(feel) => finish({
+      return <Feedback face={face} said={said!} r={r} r2={r2} ai={ai} design={design} question={second ? question : ""} finish={(feel) => finish({
         k: "full", feel, sec: Math.round((said?.sec ?? 0) + (second?.sec ?? 0)), ...(said?.v ? { v: said.v } : {}), ...(design?.missed ? { missed: design.missed } : {}),
         ...(r ? { words: r.words, point: ai?.clear ?? r.point, start: r.start, end: r.end, fix: r.fix, ...(said!.typed ? {} : { wpm: r.wpm, fillers: Math.round(r.rate * 10) / 10 }) } : {}),
       })} />;
@@ -170,7 +170,7 @@ function NextQuestion({ face, question, design, heard, speak, answer, skip }: { 
 const join = (a: string[]) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
 
 /* ---- the honest part ---- */
-function Feedback({ ev, face, said, r, r2, ai, design, question, finish }: { ev: Ev; face: Face; said: Said; r: Review | null; r2: Review | null; ai: Coached | null; design: ReturnType<typeof designCheck> | null; question: string; finish: (feel: "rough" | "ok" | "good") => void }) {
+function Feedback({ face, said, r, r2, ai, design, question, finish }: { face: Face; said: Said; r: Review | null; r2: Review | null; ai: Coached | null; design: ReturnType<typeof designCheck> | null; question: string; finish: (feel: "rough" | "ok" | "good") => void }) {
   const [url, setUrl] = useState(""); useEffect(() => { if (!said.blob) return; const u = URL.createObjectURL(said.blob); setUrl(u); return () => URL.revokeObjectURL(u); }, [said.blob]);
   const lines = r ? r.lines.filter((l) => !said.typed || !["Pace", "Length", "Filler words", "Start"].includes(l.label)) : [];
   return (
@@ -188,8 +188,7 @@ function Feedback({ ev, face, said, r, r2, ai, design, question, finish }: { ev:
         </div>
         <div>
           {r && <div className="patch" style={{ "--dye": face.dye } as React.CSSProperties}><span>One thing for next time</span><strong>{ai?.fix || r.fixText}</strong></div>}
-          {url && (said.video ? <video className="replay" src={url} controls playsInline /> : <audio className="replay" src={url} controls />)}
-          {said.video && said.blob && <p><button className="alt" onClick={() => void giveFile(said.blob!, fileName({ date: ev.date, item: face.big, blob: said.blob! }))}>Save the video</button></p>}
+          {url && <audio className="replay" src={url} controls />}
         </div>
       </div>
       <div className="rate" role="group" aria-label="How did it feel?"><p className="lead">How did it feel?</p>

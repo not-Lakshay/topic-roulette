@@ -26,7 +26,8 @@ export type Data = ReturnType<typeof build>;
 
 let data: Data | null = null, started = false;
 const listeners = new Set<() => void>();
-export function changed() { data = null; listeners.forEach((f) => f()); }
+const tell = () => listeners.forEach((f) => f());
+export function changed() { data = null; tell(); }
 sync.onData = sync.onStatus = changed;
 
 /** Once per visit: turn old history into rows, then meet the account. */
@@ -67,8 +68,10 @@ export const prefs = {
   get listen() { return store.get("ui:listen", null) as Listen | null; },
   get ai() { return store.get("ui:ai", false) as boolean; },
   get keep() { return store.get("ui:keep", true) as boolean; },
+  /** What the spin is for; "" = surprise me. */
+  get mode() { return store.get("ui:mode", "speak") as Mode | ""; },
   get cue() { return store.get("ui:cue", null) as string | null; },
-  put(k: "calm" | "listen" | "ai" | "cue" | "sound" | "keep", v: unknown) { store.put("ui:" + k, v); changed(); },
+  put(k: "calm" | "listen" | "ai" | "cue" | "sound" | "keep" | "mode", v: unknown) { store.put("ui:" + k, v); if (data) data = { ...data }; tell(); }, // the history is the same, so nothing is worked out again
 };
 
 /** The row that was just finished, so Today can weave it in front of you. */

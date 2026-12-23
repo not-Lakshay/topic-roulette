@@ -1,13 +1,14 @@
 # Topic Roulette
 
-One spin picks today's topic: speak, code, learn, DSA, system design, a challenge or an interview question.
+Spin, get a topic, talk about it. Made for those reels where someone spins for a random topic and speaks on it.
+It also spins for code, learning, DSA, system design, challenges and interview questions.
 Live at [topicwheel.vercel.app](https://topicwheel.vercel.app).
 
-![A big yellow cloth label with today's topic, hanging on threads above a woven cloth of finished topics](docs/spun.jpg)
+![A bar set to Speak, above a big yellow cloth label with today's topic, hanging on threads](docs/spun.jpg)
 
 There are two looks, and they share the same topics, history and streaks:
 
-- **New (Spun).** Spinning twists loose threads until one topic lands. Practising it weaves a row into a cloth that stays, in the shape of your voice. It listens, tells you honestly how the talk went, and brings back what you skipped.
+- **New (Spun).** Scroll the bar to choose what the spin is for; it shows one name at a time. Spinning twists loose threads until one topic lands. Practising it weaves a row into a cloth that stays, in the shape of your voice. It listens, tells you honestly how the talk went, and brings back what you skipped.
 - **Basic.** The original [slot-reel page](docs/screenshot.jpg). Switch in Settings, or open `/look/basic` and `/look/new`.
 
 Next.js (App Router), Auth.js Google sign-in, Neon Postgres for synced state. No UI or graphics libraries.
