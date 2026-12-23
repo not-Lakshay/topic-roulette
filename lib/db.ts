@@ -36,6 +36,7 @@ function ensureSchema() {
         updated_ms BIGINT NOT NULL,
         PRIMARY KEY (email, id)
       )`;
+      await q`ALTER TABLE roulette_events ADD COLUMN IF NOT EXISTS extra JSONB`;
     })();
     // Don't keep a failed attempt: the next request should try again.
     ready.catch(() => { ready = null; });
@@ -45,11 +46,12 @@ function ensureSchema() {
 
 async function upsertEvents(email: string, events: SpinEvent[]) {
   if (!events.length) return;
-  await sql()`INSERT INTO roulette_events (email, id, mode, item, status, date, at_ms, updated_ms)
-    SELECT ${email}, x.id, x.mode, x.item, x.status, x.date, x.at, x.u
+  await sql()`INSERT INTO roulette_events (email, id, mode, item, status, date, at_ms, updated_ms, extra)
+    SELECT ${email}, e.id, e.mode, e.item, e.status, e.date, e.at, e.u, e.x
     FROM jsonb_to_recordset(${JSON.stringify(events)}::jsonb)
-      AS x(id TEXT, mode TEXT, item TEXT, status TEXT, date TEXT, at BIGINT, u BIGINT)
-    ON CONFLICT (email, id) DO UPDATE SET status = EXCLUDED.status, updated_ms = EXCLUDED.updated_ms
+      AS e(id TEXT, mode TEXT, item TEXT, status TEXT, date TEXT, at BIGINT, u BIGINT, x JSONB)
+    ON CONFLICT (email, id) DO UPDATE SET status = EXCLUDED.status, updated_ms = EXCLUDED.updated_ms,
+      extra = COALESCE(EXCLUDED.extra, roulette_events.extra)
     WHERE EXCLUDED.updated_ms > roulette_events.updated_ms`;
 }
 
@@ -69,10 +71,11 @@ async function readUser(email: string): Promise<{ state: State; version: number 
 
 export async function loadUser(email: string) {
   const user = await readUser(email);
-  const rows = await sql()`SELECT id, mode, item, status, date, at_ms, updated_ms FROM roulette_events
+  const rows = await sql()`SELECT id, mode, item, status, date, at_ms, updated_ms, extra FROM roulette_events
     WHERE email = ${email} ORDER BY at_ms DESC LIMIT 5000`;
   const events = rows.map((r) => ({
     id: r.id, mode: r.mode, item: r.item, status: r.status, date: r.date, at: Number(r.at_ms), u: Number(r.updated_ms),
+    ...(r.extra ? { x: r.extra } : {}),
   })) as SpinEvent[];
   return { exists: !!user, state: cleanState(user?.state), events };
 }

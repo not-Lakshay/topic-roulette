@@ -1,7 +1,7 @@
 {
   "name": "topic-roulette",
   "private": true,
-  "scripts": { "dev": "next dev", "build": "next build", "start": "next start" },
+  "scripts": { "dev": "next dev", "build": "next build", "start": "next start", "check": "node --no-warnings scripts/check.mjs" },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.1",
     "next": "^15.5.0",

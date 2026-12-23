@@ -1,12 +1,14 @@
 /** Pure sync rules, kept apart from the database so they are easy to test. */
 export type State = Record<string, unknown>;
 export type Status = "ok" | "no" | null;
-/** One spin. `at` = when it happened, `u` = when it last changed (both ms). */
-export type SpinEvent = { id: string; mode: string; item: string; status: Status; date: string; at: number; u: number };
+/** One spin. `at` = when it happened, `u` = when it last changed (both ms).
+    `x` = what the new look adds: scores, proof, the pattern of the row. Never a recording or a transcript. */
+export type SpinEvent = { id: string; mode: string; item: string; status: Status; date: string; at: number; u: number; x?: Record<string, unknown> };
 /** `last` = last day with a Done, `set` = when the day number was last typed in by hand. */
 export type Day = { n: number; last: string | null; streak: number; set?: number };
 
 export const MAX_EVENTS_PER_SAVE = 200;
+const MAX_EXTRA = 2000;
 const STATE_KEY = /^(list|used|day|got):[a-z]+$/;
 
 export function cleanState(input: unknown): State {
@@ -27,6 +29,7 @@ export function cleanEvents(input: unknown): SpinEvent[] {
       status: e.status === "ok" || e.status === "no" ? e.status : null,
       date: /^\d{4}-\d{2}-\d{2}$/.test(e.date) ? e.date : "",
       at: Number.isSafeInteger(e.at) ? e.at : 0, u: Number.isSafeInteger(e.u) ? e.u : 0,
+      ...(e.x && typeof e.x === "object" && !Array.isArray(e.x) && JSON.stringify(e.x).length <= MAX_EXTRA ? { x: e.x } : {}),
     });
   }
   return [...byId.values()];

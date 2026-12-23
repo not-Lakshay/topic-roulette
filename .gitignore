@@ -6,3 +6,4 @@ node_modules
 # local tooling, not part of the app
 .claude/
 copy-env.ps1
+*.tsbuildinfo

@@ -1,0 +1,1 @@
+export const niceDate = (d: string) => (d ? new Date(d + "T12:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: d.slice(0, 4) === String(new Date().getFullYear()) ? undefined : "numeric" }) : "Before dates were kept");

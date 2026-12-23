@@ -195,6 +195,7 @@
 
 <div class="top">
   <div class="left"><div class="brand">roulette</div>
+    <a class="ghost sm" href="/look/new" title="Switch to the new version. Your topics, history and streaks stay the same.">New look</a>
     <div class="acct" id="acct"><a class="ghost sm" href="/signin" id="signin">Sign in</a></div>
   </div>
   <div class="stats">
@@ -264,152 +265,27 @@
 <div class="toast" id="toast"></div>
 <canvas id="confetti"></canvas>
 
-<script>
-/* ================= MODES =================
-   Items may end with " · Easy|Medium|Hard" — those modes get a difficulty filter. */
-const MODES = {
-  speak:{ label:"Speak",icon:"🎤",title:"Speak",sub:"one topic · one minute · no prep",accent:"#f5b544",rgb:"245,181,68",timers:[60,90],defaultTimer:60,caption:"Speaking on",
-    list:["Why cats would make terrible roommates","The best advice you ever ignored","If you could delete one app from existence","A skill everyone should learn before 20","Convince me pineapple belongs on pizza","The most overrated thing on the internet","What your 10-year-old self would think of you now","Why Mondays deserve a rebrand","The last thing that made you laugh out loud","If you were a superhero with a useless power","The one food you could eat forever","Why sleep is the real productivity hack","Describe your city to an alien","A tiny habit that changed your life","What you'd do with a free day and zero phone","The best way to make a stranger smile","If money didn't exist, what would you do all day","Why group projects are a social experiment","Your most unpopular opinion about music","The perfect weekend, minute by minute","Teach me something in 60 seconds","Why we should all walk more","The worst gift you've ever received","What AI will never be able to do","A rule you'd add to every school","Why your favourite movie is actually a masterpiece","The underrated joy of doing nothing","If you ran the country for one week","The most useful thing you own under ₹500","Why everyone should try public speaking","A place you'd move to tomorrow","Social media: delete it or keep it?","The hardest part about growing up","What makes a great teacher","Pitch me a startup in 60 seconds","Why morning people are lying to us","Your go-to comfort food and why","What you'd say to your future self","The best thing about being bored","Why procrastination sometimes works","Explain your hobby like it's an Olympic sport","The most important question nobody asks","What would you ban if you could","A small act of kindness you still remember","Why reading is still cooler than scrolling","If animals could talk, which one would be the funniest","What success really looks like","Something you changed your mind about","Tell me about the view from your window","The weirdest fact you know",
-      "HR: Tell me about yourself","HR: Why should we hire you?","HR: Describe a time you failed","HR: Where do you see yourself in 5 years?","HR: Your biggest strength and weakness","HR: Why this company?","HR: A conflict you resolved in a team","HR: What do you do outside of studies?"] },
-  code:{ label:"Vibe Code",icon:"💻",title:"Vibe Code",sub:"one idea · build it today · ship it ugly",accent:"#8b7cff",rgb:"139,124,255",timers:[25*60,60*60],defaultTimer:0,caption:"Vibe coding",
-    list:["A Pomodoro timer that insults you when you pause","Flappy Bird in under 100 lines","A typing-speed test with a live WPM graph","A URL shortener with a copy button","A Markdown editor with live preview","Snake, but the snake gets faster every bite","A to-do app where tasks explode when done","A weather app for exactly one city","A random colour-palette generator","A 'Would you rather' game with voting","A countdown to a date with confetti at zero","A pixel-art drawing board with export","A chat UI that talks to an AI API","A habit tracker with a GitHub-style heatmap","Tic-tac-toe with an unbeatable AI","A QR-code generator for any text","A fake 'hacker' terminal animation","An expense splitter for trips with friends","A memory-card matching game","A music visualiser using the mic","A recipe scaler (2 servings → 7)","A password generator with a strength meter","A Wordle clone with a custom word list","A kanban board with drag and drop","A unit converter that actually looks good","A breathing/meditation timer with animation","A quote-of-the-day page with sharing","Pong with a two-player keyboard mode","A 2048 clone","A simple invoice generator that exports PDF","A 'how long have I been alive' counter","A sticky-notes wall","A JSON formatter and validator","A multiplication-table quiz with a streak","A meme generator with text overlays","A stopwatch with lap times","A link-in-bio page builder","A Morse-code translator with sound","A dice roller for board games","A 'random excuse' generator","A scroll-driven storytelling page","A minimal portfolio page in one hour","A keyboard-shortcut trainer","A countdown timer for workouts with sets","A 'guess the number' game with hints","A clipboard history manager","A dark-mode toggle component done right","A tiny CRM in a spreadsheet UI","A resume builder that exports PDF","A GitHub profile README generator"] },
-  learn:{ label:"Learn",icon:"🧠",title:"Learn",sub:"one skill · one session · just start",accent:"#4fd1a0",rgb:"79,209,160",timers:[25*60,60*60],defaultTimer:0,caption:"Learning",
-    list:["Solve a Rubik's cube (first layer)","Touch-type at 60 WPM","Juggle three balls for 10 seconds","Basic SQL joins","Cook one dish entirely from memory","Shuffle cards like a dealer","Regex: capture groups and lookaheads","Tie a bowline knot","Count to 100 in a new language","The NATO phonetic alphabet","Git rebase without fear","Do a proper push-up (10 clean reps)","Mental math: multiply two-digit numbers","Draw a face with correct proportions","Whistle with your fingers","CSS Grid, for real","Fold a paper crane","Speed-read a page with a pacer","Basic first aid: CPR steps","Vim: the 20 motions that matter","Play one song on any instrument","Memorise a 10-item list with a memory palace","Say no politely in 5 different ways","Write a haiku that doesn't suck","Solve a sudoku without guessing","Bash: pipes, grep, awk","Balance on one foot for 60 seconds, eyes closed","Make a perfect omelette","Docker: build and run one container","Sign your name in sign language","Spot a phishing email in 10 seconds","Understand how HTTPS works","Fold a fitted sheet","Calculate a tip in your head instantly","Explain blockchain to a 10-year-old","Make cold brew coffee","Identify 5 constellations","Write a cover letter in 10 minutes","Use a password manager properly","Read a nutrition label correctly","Thread a needle and sew a button","Learn 10 words of Morse code","Negotiate a small discount somewhere today","Meditate for 10 minutes without checking the time","Explain TCP vs UDP in 2 minutes","Explain deadlock and how to avoid it","Explain database indexing simply","Explain virtual memory and paging","Explain the 4 pillars of OOP with examples","Explain REST vs GraphQL"] },
-  dsa:{ label:"DSA",icon:"🧩",title:"DSA",sub:"one topic · one problem · think out loud",accent:"#ff6b6b",rgb:"255,107,107",timers:[20*60,30*60,45*60],defaultTimer:30*60,caption:"DSA",tags:["Easy","Medium","Hard"],
-    list:["Two Sum pattern (hash map) · Easy","Reverse a linked list · Easy","Valid parentheses (stack) · Easy","Binary search on sorted array · Easy","Max subarray (Kadane) · Easy","Merge two sorted lists · Easy","Best time to buy & sell stock · Easy","Climbing stairs (1-D DP) · Easy","Majority element · Easy","Move zeroes / two pointers · Easy","BFS of a binary tree · Easy","Valid anagram · Easy","Contains duplicate · Easy","Invert a binary tree · Easy","Fibonacci with memoisation · Easy",
-      "Longest substring without repeats (sliding window) · Medium","3Sum · Medium","Product of array except self · Medium","Top K frequent elements (heap) · Medium","Group anagrams · Medium","Rotate matrix in place · Medium","Number of islands (BFS/DFS) · Medium","Course schedule (topological sort) · Medium","Coin change (DP) · Medium","Longest increasing subsequence · Medium","LRU cache · Medium","Kth largest element · Medium","Binary tree level order (zigzag) · Medium","Lowest common ancestor · Medium","Search in rotated sorted array · Medium","Merge intervals · Medium","Subsets / permutations (backtracking) · Medium","Word break (DP) · Medium","Detect cycle in linked list + find start · Medium","Trie: insert and search · Medium","Daily temperatures (monotonic stack) · Medium","Clone a graph · Medium","House robber · Medium","Unique paths (grid DP) · Medium","Min stack · Medium",
-      "Trapping rain water · Hard","Median of two sorted arrays · Hard","Longest valid parentheses · Hard","Edit distance · Hard","Word ladder (BFS) · Hard","N-Queens · Hard","Merge K sorted lists · Hard","Serialize/deserialize a binary tree · Hard","Sliding window maximum · Hard","Dijkstra: shortest path · Hard","Minimum window substring · Hard","Largest rectangle in histogram · Hard","Regular expression matching · Hard","Burst balloons · Hard","Alien dictionary · Hard"] },
-  design:{ label:"Design",icon:"🏗️",title:"System Design",sub:"one system · 15 minutes · whiteboard it",accent:"#5cc8ff",rgb:"92,200,255",timers:[10*60,15*60,30*60],defaultTimer:15*60,caption:"Designing",
-    list:["URL shortener (bit.ly)","Rate limiter","Chat app (WhatsApp)","News feed (Instagram)","Notification service","Web crawler","Typeahead / autocomplete","Distributed cache (Redis)","Leaderboard for a game","File storage (Google Drive)","Video streaming (YouTube)","Ride-hailing (Uber) matching","Parking lot (OOP design)","Online code judge (LeetCode)","Payment system (UPI)","Ticket booking (BookMyShow)","Key-value store","Pastebin","Metrics & logging pipeline","Food delivery (Zomato)","E-commerce cart & inventory","Search engine basics","Unique ID generator","Elevator system (OOP)","Library management (OOP)","API gateway","Email service","Live comments / likes counter","Stock price ticker","Multiplayer game lobby"] },
-  challenge:{ label:"Challenge",icon:"🔥",title:"Challenge",sub:"one day · one rule · report back tomorrow",accent:"#ff9f43",rgb:"255,159,67",timers:[],defaultTimer:0,caption:"Challenge",
-    list:["No phone until noon","Cold shower","Talk to one stranger","Read 20 pages of a book","No sugar for the whole day","Wake up at 6 and go outside","10,000 steps","Write 500 words about anything","No social media for 24 hours","Cook every meal yourself","Compliment three people sincerely","Do 100 push-ups across the day","Clean your desk and your downloads folder","Call a friend you haven't spoken to in months","Send one cold email or DM to someone you admire","One hour of deep work, phone in another room","Learn and use 5 new words","Say yes to something you'd normally avoid","No complaining for a day","Sleep 8 hours tonight — plan backwards","Plan tomorrow in writing before bed","Eat without any screen","Walk 30 minutes with no headphones","Delete 5 apps you don't use","Write down 3 things you're grateful for","Teach someone something today","Spend ₹0 today","Post something you made, even if it's rough","Do the task you've been avoiding the longest","Stretch for 15 minutes","Apply to one internship or job","Review one old project's code and fix one thing"] },
-  interview:{ label:"Interview",icon:"💼",title:"Interview",sub:"one question · answer out loud · no notes",accent:"#f472b6",rgb:"244,114,182",timers:[2*60,5*60],defaultTimer:2*60,caption:"Interview question",tags:["HR","Core CS","Project","Puzzle"],
-    list:["Tell me about yourself · HR","Why should we hire you? · HR","Describe a time you failed · HR","Where do you see yourself in 5 years? · HR","Your biggest strength and weakness · HR","Why this company? · HR","A conflict you resolved in a team · HR","What do you do outside of studies? · HR","Walk me through your resume · HR","Why did you choose engineering? · HR","How do you handle pressure and deadlines? · HR","Are you willing to relocate or work in shifts? · HR","What are your salary expectations? · HR","Explain a gap or a low score in your academics · HR","Do you have any questions for us? · HR","Higher studies or a job: what's your plan? · HR","Describe a time you showed leadership · HR","Why software when your branch is something else? · HR",
-      "Explain TCP vs UDP · Core CS","Explain deadlock and how to avoid it · Core CS","Explain database indexing · Core CS","Explain virtual memory and paging · Core CS","Explain the 4 pillars of OOP with examples · Core CS","Explain REST vs GraphQL · Core CS","Process vs thread · Core CS","What happens when you type a URL into the browser? · Core CS","Explain ACID properties · Core CS","Explain normalisation (1NF, 2NF, 3NF) · Core CS","SQL vs NoSQL: when to use which? · Core CS","Explain the OSI model · Core CS","Overloading vs overriding · Core CS","Abstract class vs interface · Core CS","Mutex vs semaphore · Core CS","Explain CPU scheduling algorithms · Core CS","Stack vs heap memory · Core CS","Explain joins: inner, left, right, full · Core CS","Write a query for the second-highest salary · Core CS","Primary key vs unique key vs foreign key · Core CS","Explain how HTTPS keeps data safe · Core CS","Array vs linked list: when to pick each? · Core CS","Explain hashing and collision handling · Core CS","Compiler vs interpreter · Core CS",
-      "Walk me through your best project end to end · Project","Why did you choose this tech stack? · Project","The hardest bug you fixed and how you found it · Project","What would you change if you rebuilt your project today? · Project","How would your project handle 10x the users? · Project","What was your exact role in your team project? · Project","Explain your internship work to a non-technical person · Project","How did you test your project? · Project","Tell me about your final-year project · Project","How long did your project take, and what slowed you down? · Project",
-      "25 horses, 5 tracks: find the fastest 3 in the fewest races · Puzzle","3 switches outside, 1 bulb inside: which switch is it? · Puzzle","Measure 4 litres with a 3 L and a 5 L jug · Puzzle","2 eggs, 100 floors: find the highest safe floor · Puzzle","Burn two 1-hour ropes to measure 45 minutes · Puzzle","8 balls, one heavier: find it in 2 weighings · Puzzle","How many times do clock hands overlap in a day? · Puzzle","Bridge and torch: 4 people cross in 17 minutes · Puzzle"] }
-};
-const ORDER=["speak","code","learn","dsa","design","challenge","interview"];
-/* 5 new topics per mode unlock every 7 days from POOL_START (60 each = 12 weeks).
-   shortcut: the pool is finite and runs dry on 2027-02-10, add more lines to POOL before then. */
-const POOL_START=Date.UTC(2026,10,18),POOL_WEEKLY=5;
-const POOL={"speak":["Why everyone should learn to cook one signature dish","The best purchase you made this year","HR: Tell me about a project you're proud of","If you could master one skill overnight","What your phone's screen time says about you","The most underrated movie you've watched","Why failure is a better teacher than success","HR: How do you handle pressure and deadlines?","Explain your college to someone from 1950","The perfect breakfast and why","A trend you just don't understand","If you could have dinner with anyone, dead or alive","HR: Describe a time you showed leadership","Why chai is better than coffee (or the opposite)","What you'd put in a time capsule for 2050","The most useful thing college didn't teach you","HR: What motivates you?","If your life had a theme song","Why cricket is (or isn't) the greatest sport","A fear you've overcome","The best teacher you ever had","HR: How do you handle criticism?","Online classes vs offline classes","What makes a city liveable","If you could redesign one everyday object","The real cost of being always online","HR: Tell me about a time you learned something quickly","Why you should start before you're ready","The best road trip you've taken or want to take","What friendship looks like after college","HR: Are you a team player? Prove it","If homework were banned tomorrow","Street food you'd defend with your life","What would happen if the internet went down for a week","HR: Why did you choose engineering?","The art of saying no","Is hustle culture healthy?","A book or video that changed how you think","HR: Describe your ideal work environment","Why everyone should travel solo once","The most overrated career advice","If you could live in any fictional world","HR: Tell me about a mistake and what you changed after","What you'd teach in a class of your own","The joy of finishing something","Why handwritten notes still matter","HR: How do you prioritise multiple tasks?","Remote work: dream or trap?","Your hometown's best-kept secret","What you'd invent to fix traffic","HR: What are your salary expectations?","The best compliment you've ever received","Why we romanticise the past","A gadget you couldn't live without","HR: Do you have any questions for us?","The most important lesson from a game you love","If you could swap lives with someone for a day","Why kindness is a competitive advantage","HR: Walk me through your resume","What makes a story worth telling"],"code":["A CGPA calculator for your college's grading scheme","A now-playing card for a local MP3 with a progress bar","A reading-time estimator for any pasted article","A daily journal with a mood emoji and streaks","A Minesweeper clone","A flashcard app with spaced repetition","A monthly expense tracker with a pie chart","A collaborative whiteboard using WebSockets","A bookmark manager with tags and search","A Chrome extension that counts your tab switches","A bill splitter that splits by who ordered what","A Sudoku solver with a step-by-step visualiser","A sorting-algorithm visualiser","A pathfinding visualiser (BFS vs Dijkstra vs A*)","A Telegram bot that sends you a daily quote","A weather-based outfit suggester","A mini Twitter with likes and replies","A tracker for your DSA sheet progress","A screen recorder that runs in the browser","Hangman with categories","A Pomodoro timer with a lo-fi music player","An image compressor that runs fully in the browser","A birthday reminder that emails you","A mini Notion-style block editor","A chess board with legal-move highlighting","A random project-idea generator","A real-time cursor party page","A personal API that returns facts about you","A Tetris clone","A subtitle (SRT) timing shifter","An attendance calculator: how many classes can I skip?","A CSS gradient generator with copyable output","A speed-reading app that flashes one word at a time","A placement-season countdown with a checklist","A text-to-speech reader for long articles","A shared grocery list that syncs between phones","A live currency converter","A drag-and-drop timetable builder","A commit-message generator from a git diff","A 'which framework should I use' decision quiz","A browser piano you play with the keyboard","A movie watchlist with ratings","A habit-stacking planner","A file-sharing page with expiring links","A typing game where words fall from the sky","A Pac-Man-style maze game","A polling app with live results","A GitHub contribution-streak widget for your portfolio","A recipe finder from what's in your fridge","A blog built from Markdown files","An SVG avatar generator","A focus timer with a full-screen breathing animation","An interview-question randomiser with a timer","A plant-watering reminder","A mini spreadsheet with formulas","A cricket score tracker for gully matches","An emoji search tool","A 'roast my code' page using an AI API","A landing page for an imaginary startup","A keyboard-only file explorer UI"],"learn":["Explain how DNS resolves a domain","Make a proper cup of masala chai","Spreadsheets: VLOOKUP and pivot tables","Explain processes vs threads","Do a handstand against a wall","Explain how a hash map works internally","Python list comprehensions and generators","The basics of two chess openings","Explain ACID properties with examples","Write a clean README for one of your projects","Explain the CAP theorem","Hold a plank for 2 minutes with good form","Linux file permissions (chmod, chown)","Explain how garbage collection works","Cook a simple dal from scratch","Explain normalisation (1NF, 2NF, 3NF)","The 15 keyboard shortcuts of your editor that matter","Explain how JWT authentication works","Draw a simple isometric cube","Explain the JavaScript event loop","Five basic yoga poses","Explain SQL vs NoSQL and when to pick each","Write unit tests for one function","Explain how load balancers work","Solve a 2x2 Rubik's cube","Explain CPU scheduling (FCFS, SJF, Round Robin)","Make a monthly budget for yourself","Explain the OSI model in 2 minutes","The basics of Figma","Explain overloading vs overriding","Write a LinkedIn post about something you built","Explain compiler vs interpreter","Iron a shirt properly","Explain semaphores vs mutexes","Chrome DevTools: network tab and breakpoints","Explain how Git stores commits (objects and refs)","Learn 10 useful phrases in a new language","Explain caching strategies (write-through, write-back)","Edit a 1-minute video on your phone","Explain the SOLID principles with examples","Photography basics: rule of thirds and exposure","Explain HTTP/2 vs HTTP/1.1","Write a SQL query with GROUP BY and HAVING","Explain race conditions with an example","Do a proper bodyweight squat","Explain how OAuth login works","Set up SSH keys for GitHub","Explain sharding vs replication","How SIPs and index funds work","Explain stack vs heap memory","Write a regex that validates an email","Explain how CDNs speed up websites","Fold a paper plane that flies far","Explain singleton, factory and observer patterns","tmux: panes, windows and sessions","Explain the big-O of common data-structure operations","Give a 30-second elevator pitch about yourself","Explain how WebSockets work","Touch-type numbers and symbols","Explain microservices vs monolith"],"dsa":["Valid palindrome (two pointers) · Easy","Container with most water · Medium","Longest palindromic substring · Medium","Remove duplicates from sorted array · Easy","Find median from a data stream · Hard","Middle of the linked list · Easy","Find all anagrams in a string · Medium","Validate a binary search tree · Medium","Maximum depth of binary tree · Easy","Reverse nodes in k-group · Hard","Same tree · Easy","Kth smallest element in a BST · Medium","Build tree from preorder + inorder · Medium","Symmetric tree · Easy","Word search II (trie + backtracking) · Hard","Single number (XOR) · Easy","Rotting oranges (multi-source BFS) · Medium","Pacific Atlantic water flow · Medium","Missing number · Easy","Count of smaller numbers after self · Hard","Intersection of two arrays · Easy","Number of provinces (union-find) · Medium","Redundant connection (union-find) · Medium","Implement a queue using stacks · Easy","Shortest path visiting all nodes (bitmask BFS) · Hard","Path sum in a binary tree · Easy","Network delay time (Dijkstra) · Medium","Combination sum (backtracking) · Medium","Balanced binary tree · Easy","Letter combinations of a phone number · Medium","Pascal's triangle · Easy","Generate parentheses · Medium","Longest common subsequence · Medium","Power of two (bit tricks) · Easy","Maximum profit in job scheduling · Hard","Ransom note (counting) · Easy","Partition equal subset sum (0/1 knapsack) · Medium","Decode ways · Medium","Remove linked list elements · Easy","Palindrome partitioning II · Hard","Diameter of binary tree · Easy","Jump game · Medium","Gas station (greedy) · Medium","First unique character in a string · Easy","Critical connections in a network (bridges) · Hard","Merge sorted array in place · Easy","Task scheduler · Medium","Koko eating bananas (binary search on answer) · Medium","Squares of a sorted array · Easy","LFU cache · Hard","Longest common prefix · Easy","Find peak element · Medium","Subarray sum equals K (prefix sums) · Medium","Valid palindrome II (one deletion) · Easy","Minimum cost to connect all points (MST) · Hard","Minimum depth of binary tree · Easy","Sort colors (Dutch flag) · Medium","Spiral matrix · Medium","Convert sorted array to BST · Easy","Remove Nth node from end of list · Medium"],"design":["Instagram stories","Twitter trending hashtags","Google Docs collaborative editing","Netflix recommendations","Food delivery ETA prediction","Distributed job scheduler (cron at scale)","Dropbox file sync with conflicts","Spotify music streaming","Online exam proctoring platform","Flash sale system (Big Billion Days)","Slack-style workspace messaging","Airbnb booking and availability","Google Maps routing","Distributed message queue (Kafka)","Content moderation pipeline","Feature flag service","Real-time collaborative whiteboard","Hotel reservation system","Coupon and discount engine","OTP / 2FA service","Clickstream analytics dashboard","Push notification fan-out at scale","Video conferencing (Zoom)","CI/CD pipeline system","Distributed lock service","Social graph (friends of friends)","Ad click aggregator","People you may know","Photo storage with a CDN (Google Photos)","Concert ticketing with a waitlist","Load balancer","Service discovery","Bank transaction ledger","Expense sharing (Splitwise)","Surge pricing for cabs","Hashtag search (Instagram)","Online multiplayer chess","Quick-commerce inventory (Blinkit)","Digital wallet (Paytm)","Collaborative playlist","Log search system (ELK)","Time-series database","Web analytics (Google Analytics)","College timetable scheduler (OOP)","Vending machine (OOP)","Snake and ladder (OOP)","Splitting a monolith into microservices","Email newsletter platform","Link preview / unfurling service","Status page and uptime monitor","Nested comments (Reddit)","Real-time location sharing","Image upload and resize pipeline","News aggregator (Google News)","Calendar and meeting scheduling","Public API with keys and quotas","Q&A site (Stack Overflow)","Reviews and ratings system","Turn-based game server","Hotel price comparison (Trivago)"],"challenge":["No YouTube for 24 hours","Drink 3 litres of water","Write a handwritten letter to someone","Wake up without hitting snooze","Solve 3 DSA problems before lunch","No junk food today","Take the stairs everywhere","Journal for 10 minutes tonight","Walk or run 5 km","No phone for the first hour after waking","Finish one module of an online course","Eat a meal with family, phones away","Give someone genuine, kind feedback","Read one tech blog post fully, no skimming","Unfollow 20 accounts that waste your time","Ask a senior for placement advice","Do 50 squats across the day","Learn one keyboard shortcut and use it 20 times","Speak only in a language you're learning for an hour","Make your bed the moment you wake up","Sit in silence for 10 minutes","Open a pull request on an open-source project","Back up your phone and laptop","Write your goals for the next 30 days","Watch the sunrise","Do a mock interview with a friend","No caffeine today","Add one new line to your resume","Tidy your room in 15 minutes","Be in bed before 11 pm","Eat a fruit with every meal","Push code to GitHub today","Reply to every pending message","Help someone with their studies","Delete 100 photos you don't need","Spend 30 minutes outdoors without a screen","Record yourself speaking for 2 minutes and watch it","Cook something you've never cooked before","Write a short poem","Talk to a professor after class","No online shopping today","Thank three people out loud","Make a budget for this week","Do one thing that scares you a little","Take a 20-minute nap instead of scrolling","Read the same news from two opposite viewpoints","Post on LinkedIn about what you learned this week","Go a whole day without saying 'I'm busy'","Do your hardest task first thing","Memorise 10 lines of a poem or speech","Clean up your GitHub profile","Plan and cook a healthy lunch","Explain a concept to someone using only a whiteboard","Do 20 minutes of mobility work","Turn off all notifications for a day","Write a review of the last book or film you finished","Ask for help with something you're stuck on","Practise 15 minutes of mental maths","Message someone to say you appreciate them","Finish a project you abandoned, even partly"],"interview":["How do you handle criticism? · HR","Explain the TCP three-way handshake · Core CS","Tell me about a project you're proud of · Project","Find the poisoned bottle among 1000 using 10 rats · Puzzle","What is a race condition? · Core CS","What motivates you? · HR","How does a hash map work internally? · Core CS","How did you deploy your project? · Project","Explain the CAP theorem · Core CS","Cut a cake into 8 equal pieces with 3 cuts · Puzzle","Describe your ideal work environment · HR","DELETE vs TRUNCATE vs DROP · Core CS","How did you keep user data safe in your project? · Project","Explain garbage collection · Core CS","Tell me about a mistake and what you changed after · HR","Angle between the clock hands at 3:15 · Puzzle","Explain DNS resolution step by step · Core CS","What database did you use and why? · Project","Deadlock vs starvation vs livelock · Core CS","How do you prioritise multiple tasks? · HR","Explain thrashing · Core CS","Monty Hall: should you switch doors? · Puzzle","Paging vs segmentation · Core CS","Are you a team player? Give an example · HR","Draw your project's architecture · Project","What are views, triggers and stored procedures? · Core CS","Tell me about a time you learned something quickly · HR","How many squares are on a chessboard? · Puzzle","Explain transactions and isolation levels · Core CS","What's one feature you cut, and why? · Project","WHERE vs HAVING · Core CS","What do you know about our company? · HR","What is subnetting? · Core CS","10 stacks of coins, one fake stack: find it in one weighing · Puzzle","HTTP status codes: 200, 301, 404, 500 · Core CS","Would you sign a service bond? · HR","How would you add login to your project? · Project","Cookies vs sessions vs JWT · Core CS","How do you keep up with new technology? · HR","Explain the SOLID principles · Core CS","5 pirates dividing 100 gold coins · Puzzle","Describe a time you disagreed with a teammate or teacher · HR","Make a singleton thread-safe · Core CS","Pick one function in your project and explain it · Project","Shallow copy vs deep copy · Core CS","What would your friends say about you? · HR","What is a virtual function and a vtable? · Core CS","100 doors toggled by 100 people: which stay open? · Puzzle","Multithreading vs multiprocessing · Core CS","If you get multiple offers, how will you choose? · HR","What did you learn from a project that didn't work out? · Project","BFS vs DFS: when to use each? · Core CS","What's one thing not on your resume we should know? · HR","Estimate how many petrol pumps there are in India · Puzzle","Quicksort vs merge sort: time and space · Core CS","Tell me about a time you went beyond what was asked · HR","How would you scale your project's database? · Project","Checked vs unchecked exceptions · Core CS","Two trains 100 km apart and a bird flying between them · Puzzle","Explain your project's biggest trade-off · Project"]};
+<script type="module">
+/* Topics and syncing are shared with the new look: see topics.js and sync.js. */
+import { MODES, ORDER, POOL } from "/topics.js";
+import { store, sync, uid, today, getDay, dayNumber as dayNo, streak, bumpDay, readTopics, splitItem as split, saveEvent as keepEvent } from "/sync.js";
 
 /* ================= STATE ================= */
 const $=s=>document.querySelector(s);
-const SYNC_KEYS=/^(list|used|day|got):[a-z]+$/;
-const store={
-  get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
-  put(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(e){}}, // this browser only
-  set(k,v){this.put(k,v); if(SYNC_KEYS.test(k)) sync.touch(k);}       // this browser + account
-};
-/* ================= ACCOUNT + SYNC =================
-   Signed out: everything stays in this browser.
-   Signed in: only what changed is sent, and the server merges it with what other devices sent.
-   Unsent changes are remembered in localStorage until the server confirms them, so a failed save or a closed tab loses nothing:
-     sync:dirty   = {key: stamp}  changed list/used/day/got keys
-     sync:pending = {id: event}   new or changed spins
-     sync:owner   = email of the account this browser's data belongs to */
-const HIST_MAX=1000,uid=()=>Date.now().toString(36)+"-"+Math.random().toString(36).slice(2,10);
-const sync={
-  user:null,failed:false,_t:null,_busy:false,_again:false,_wait:5000,
-  dirty(){return store.get("sync:dirty",{});},
-  pending(){return store.get("sync:pending",{});},
-  touch(k){const d=this.dirty();d[k]=uid();store.put("sync:dirty",d);this.schedule();},
-  touchEvent(e){const p=this.pending();p[e.id]=e;store.put("sync:pending",p);this.schedule();},
-  keys(){return Object.keys(localStorage).filter(k=>SYNC_KEYS.test(k));},
-  schedule(ms=800){if(!this.user)return;clearTimeout(this._t);this._t=setTimeout(()=>this.run(),ms);},
-  async call(body){
-    const opt=body?{method:"PUT",headers:{"content-type":"application/json"},body,keepalive:body.length<20000}:{cache:"no-store"};
-    const r=await fetch("/api/state",opt);
-    if(r.status===401){this.user=null;throw new Error("signed out");}
-    if(!r.ok)throw new Error("sync "+r.status);
-    return r.json();
-  },
-  /* First contact between this browser's data and an account. */
-  async link(){
-    const email=this.user.email,owner=store.get("sync:owner",null);
-    if(owner===email)return;
-    const data=await this.call();
-    if(owner){ // data left behind by a different account: never mix the two
-      this.keys().concat("sync:dirty","sync:pending",...ORDER.map(m=>"hist:"+m)).forEach(k=>localStorage.removeItem(k));
-    }else{
-      const d=data.exists?this.dirty():Object.fromEntries(this.keys().map(k=>[k,uid()]));
-      if(data.exists)Object.keys(d).forEach(k=>{if(!k.startsWith("day:"))delete d[k];}); // the account's lists win
-      store.put("sync:dirty",d);
-    }
-    store.put("sync:owner",email);
-    this.apply(data);
-  },
-  async run(){
-    if(!this.user)return;
-    if(this._busy){this._again=true;return;}
-    this._busy=true;clearTimeout(this._t);renderAcct();
-    try{
-      await this.link();
-      let more;
-      do{
-        const dirty=this.dirty(),events=Object.values(this.pending()).slice(0,200),keys=Object.keys(dirty);
-        const state={};keys.forEach(k=>state[k]=store.get(k,null));
-        const data=await this.call(keys.length||events.length?JSON.stringify({state,events}):null);
-        // confirmed: forget what was sent, unless it changed again meanwhile
-        const d=this.dirty(),p=this.pending();
-        keys.forEach(k=>{if(d[k]===dirty[k])delete d[k];}); events.forEach(e=>{if(p[e.id]&&p[e.id].u===e.u)delete p[e.id];});
-        store.put("sync:dirty",d);store.put("sync:pending",p);
-        this.apply(data); more=Object.keys(p).length>0;
-      }while(more);
-      this.failed=false;this._wait=5000;
-    }catch(e){
-      this.failed=true; this.schedule(this._wait);this._wait=Math.min(this._wait*2,300000);
-    }
-    this._busy=false;renderAcct();
-    if(this._again){this._again=false;if(!this.failed)this.schedule();}
-  },
-  /* Take the server's copy, except for anything changed here that it hasn't seen yet. */
-  apply({state,events}){
-    const dirty=this.dirty(),byId=new Map(events.map(e=>[e.id,e]));
-    this.keys().forEach(k=>{if(!(k in state)&&!dirty[k])localStorage.removeItem(k);});
-    for(const [k,v] of Object.entries(state))if(!dirty[k])store.put(k,v);
-    for(const e of Object.values(this.pending())){const s=byId.get(e.id);if(!s||e.u>s.u)byId.set(e.id,e);}
-    const all=[...byId.values()].sort((a,b)=>b.at-a.at);
-    ORDER.forEach(m=>store.put("hist:"+m,all.filter(e=>e.mode===m).slice(0,HIST_MAX)));
-    refreshMode();
-  },
-  /* Old history entries had no id. Build the same ids the server does, so nothing is counted twice. */
-  upgrade(){
-    const p=this.pending();
-    ORDER.forEach(m=>{const h=store.get("hist:"+m,[]);if(!h.some(e=>!e.id))return;
-      store.put("hist:"+m,h.map((e,i)=>e.id?e:(p["old:"+m+":"+e.t.slice(0,500)]={id:"old:"+m+":"+e.t.slice(0,500),mode:m,item:e.t,status:e.s||null,date:e.d||"",at:(Date.parse(e.d)||0)+h.length-i,u:0})));});
-    store.put("sync:pending",p);
-  },
-  async init(){
-    try{const r=await fetch("/api/me",{cache:"no-store"});if(!r.ok)throw new Error("me "+r.status);this.user=(await r.json()).user||null;}
-    catch(e){setTimeout(()=>this.init(),this._wait);this._wait=Math.min(this._wait*2,300000);return;}
-    renderAcct(); await this.run();
-  }
-};
-addEventListener("online",()=>sync.run());
-document.addEventListener("visibilitychange",()=>{ // coming back: pick up other devices' changes; leaving: send ours
-  if(!document.hidden||Object.keys(sync.dirty()).length||Object.keys(sync.pending()).length)sync.run();
-});
+sync.onStatus=renderAcct; sync.onData=refreshMode;
 function renderAcct(){
   const a=document.getElementById("acct"); if(!a)return;
   if(!sync.user){a.innerHTML='<a class="ghost sm" href="/signin">Sign in</a>';return;}
   const u=sync.user;
-  a.innerHTML=`<a class="ghost sm" href="/history" title="Your history">${u.image?`<img src="${esc(u.image)}" alt="">`:""}<span class="who">${esc(u.name||u.email)}</span>History<span class="sync${sync._busy?" busy":sync.failed?" failed":""}" title="${sync.failed?"Not saved to your account yet. Retrying.":"Synced"}"></span></a><form method="post" action="/signout" style="display:contents"><button class="ghost sm" type="submit" title="Sign out">↪</button></form>`;
+  a.innerHTML=`<a class="ghost sm" href="/history" title="Your history">${u.image?`<img src="${esc(u.image)}" alt="">`:""}<span class="who">${esc(u.name||u.email)}</span>History<span class="sync${sync.busy?" busy":sync.failed?" failed":""}" title="${sync.failed?"Not saved to your account yet. Retrying.":"Synced"}"></span></a><form method="post" action="/signout" style="display:contents"><button class="ghost sm" type="submit" title="Sign out">↪</button></form>`;
 }
 let mode="speak",topics=[],used=new Set(),history=[],spinning=false,sound=true,lastTopic=null,lastId=null,diff="All",storeStale=false;
 
 /* Load the current mode's data from the store. Returns how many new POOL topics were unlocked. */
 function readMode(){
-  const m=mode;
-  topics=store.get("list:"+m,MODES[m].list); used=new Set(store.get("used:"+m,[])); history=store.get("hist:"+m,[]);
-  // got:<mode> = how many POOL items were already added, so topics you delete stay deleted
-  const open=Math.min(POOL[m].length,(Math.floor((Date.now()-POOL_START)/6048e5)+1)*POOL_WEEKLY),got=store.get("got:"+m,0);
-  if(open<=got)return 0;
-  const add=POOL[m].slice(got,open).filter(t=>!topics.includes(t)); topics=[...topics,...add];
-  store.put("list:"+m,topics);store.put("got:"+m,open); // not synced: every device works this out the same way
-  return add.length;
+  const r=readTopics(mode);
+  topics=r.topics; used=new Set(store.get("used:"+mode,[])); history=store.get("hist:"+mode,[]);
+  return r.added;
 }
 /* The store changed underneath us (sync). Update the page without losing the topic on screen. */
 function refreshMode(){
@@ -455,24 +331,12 @@ function renderFilters(){
   ["All",...shown].forEach(d=>{const b=document.createElement("button");b.className="chip"+(d===diff?" on":"");b.textContent=d;b.onclick=()=>{if(spinning)return;diff=d;renderFilters();buildReel(0);};f.appendChild(b);});
 }
 const filtered=()=>diff==="All"?topics:topics.filter(t=>t.endsWith(" · "+diff));
-function splitItem(t){ const g=tags().find(g=>t.endsWith(" · "+g)); return g?{text:t.slice(0,-(g.length+3)),tag:g}:{text:t,tag:null}; }
+const splitItem=t=>split(mode,t);
 
 /* ================= DAY + STREAK ================= */
-const isoDate=d=>`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; // local date, not UTC
-const today=()=>isoDate(new Date());
-const yesterday=()=>{const d=new Date();d.setDate(d.getDate()-1);return isoDate(d);};
-const getDay=()=>store.get("day:"+mode,{n:1,last:null,streak:0});
-/* n = day number of the last day with a Done, so until today's Done, today is n+1 */
-const dayNumber=()=>{const d=getDay();return d.last&&d.last!==today()?d.n+1:d.n;};
-function renderDay(){ const d=getDay(); $("#dayNum").textContent=String(dayNumber()).padStart(2,"0"); $("#streakNum").textContent=d.last===today()||d.last===yesterday()?d.streak||0:0; }
-function bumpDayIfNew(){ // called on Done, not on spin
-  const d=getDay(); if(d.last===today())return;
-  if(d.last) d.n++;
-  d.streak = d.last===yesterday() ? (d.streak||0)+1 : 1;
-  d.last=today();
-  store.set("day:"+mode,d); renderDay();
-}
-$("#day").onclick=()=>{const v=parseInt(prompt("Set day number for "+MODES[mode].label+":",dayNumber()));if(isNaN(v))return;const d=getDay();d.n=Math.max(1,v)-(d.last&&d.last!==today()?1:0);d.set=Date.now();store.set("day:"+mode,d);renderDay();};
+const dayNumber=()=>dayNo(mode);
+function renderDay(){ $("#dayNum").textContent=String(dayNumber()).padStart(2,"0"); $("#streakNum").textContent=streak(mode); }
+$("#day").onclick=()=>{const v=parseInt(prompt("Set day number for "+MODES[mode].label+":",dayNumber()));if(isNaN(v))return;const d=getDay(mode);d.n=Math.max(1,v)-(d.last&&d.last!==today()?1:0);d.set=Date.now();store.set("day:"+mode,d);renderDay();};
 
 /* ================= AUDIO ================= */
 let actx;const ac=()=>actx||(actx=new (window.AudioContext||window.webkitAudioContext)());
@@ -538,16 +402,13 @@ function land(target){
   spinning=false;spinBtn.disabled=false;spinBtn.textContent="Spin again";$("#after").classList.add("show");
   setURL();
 }
-function saveEvent(e){
-  history=[e,...history.filter(h=>h.id!==e.id)].sort((a,b)=>b.at-a.at).slice(0,HIST_MAX);
-  store.put("hist:"+mode,history);sync.touchEvent(e);renderHistory();
-}
+function saveEvent(e){ keepEvent(e); history=store.get("hist:"+mode,[]); renderHistory(); }
 function pushHistory(t,s){const now=Date.now();lastId=uid();saveEvent({id:lastId,mode,item:t,status:s,date:today(),at:now,u:now});}
 function mark(s){
   if(!lastTopic||spinning)return;
   const h=history.find(h=>h.id===lastId);
   if(h)saveEvent({...h,status:s,u:Math.max(Date.now(),h.u+1)}); else pushHistory(lastTopic,s); // no entry yet: opened from a link
-  if(s==="ok")bumpDayIfNew();
+  if(s==="ok"){bumpDay(mode);renderDay();}
   toast(s==="ok"?"Marked done ✓":"Skipped ✗");
 }
 function renderHistory(){ $("#history").innerHTML=history.slice(0,5).map(h=>`<span class="${h.status||""}" title="${esc(h.item)}">${esc(splitItem(h.item).text)}</span>`).join(""); }
